@@ -1,0 +1,93 @@
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
+
+/// Global CLI configuration stored at ~/.zzz/config.toml
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CliConfig {
+    #[serde(default)]
+    pub settings: CliSettings,
+    #[serde(default)]
+    pub sites: HashMap<String, SiteConfig>,
+}
+
+impl Default for CliConfig {
+    fn default() -> Self {
+        Self {
+            settings: CliSettings::default(),
+            sites: HashMap::new(),
+        }
+    }
+}
+
+/// Global CLI settings
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CliSettings {
+    pub default_site: Option<String>,
+    #[serde(default = "default_output_format")]
+    pub output_format: OutputFormat,
+}
+
+impl Default for CliSettings {
+    fn default() -> Self {
+        Self {
+            default_site: None,
+            output_format: OutputFormat::Table,
+        }
+    }
+}
+
+fn default_output_format() -> OutputFormat {
+    OutputFormat::Table
+}
+
+/// Output format for CLI
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
+#[serde(rename_all = "lowercase")]
+pub enum OutputFormat {
+    Table,
+    Json,
+    Csv,
+}
+
+impl Default for OutputFormat {
+    fn default() -> Self {
+        Self::Table
+    }
+}
+
+impl std::fmt::Display for OutputFormat {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Table => write!(f, "table"),
+            Self::Json => write!(f, "json"),
+            Self::Csv => write!(f, "csv"),
+        }
+    }
+}
+
+/// Configuration for a single site
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SiteConfig {
+    pub name: String,
+    pub domain: String,
+    pub collector_url: String,
+    pub api_key: String,
+    #[serde(default)]
+    pub gsc: Option<GscConfig>,
+    #[serde(default)]
+    pub bing: Option<BingConfig>,
+}
+
+/// Google Search Console configuration for a site
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GscConfig {
+    pub property_url: String,
+}
+
+/// Bing Webmaster Tools configuration for a site
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BingConfig {
+    pub api_key: String,
+    pub site_url: String,
+}

@@ -1,0 +1,31 @@
+# zzz collector configuration
+# Run with: zzz serve --config zzz.toml
+
+[server]
+host = "127.0.0.1"
+port = 3001
+
+[data]
+dir = "data"
+
+[auth]
+keys = ["change-me-to-a-secret-key"]
+ingest_requires_auth = false
+
+[cors]
+allowed_origins = []
+
+# Data lifecycle
+[lifecycle]
+compact_interval_hours = 24
+compact_scheduled_hour = 3
+split_after_days = 90
+archive_after_days = 180
+max_local_storage_gb = 10
+
+# Uncomment to enable S3 archival
+# [lifecycle.s3]
+# endpoint = ""  # leave empty for AWS S3, set for MinIO/R2/DO Spaces
+# bucket = "zzz-analytics-archive"
+# prefix = "v1/"
+# region = "us-east-1"
