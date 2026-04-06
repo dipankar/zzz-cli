@@ -29,6 +29,12 @@ pub enum ZzzError {
     #[error("Lifecycle error: {0}")]
     Lifecycle(String),
 
+    #[error("S3 error: {0}")]
+    S3(String),
+
+    #[error("Sync error: {0}")]
+    Sync(String),
+
     #[error("{0}")]
     Other(String),
 }

@@ -68,6 +68,7 @@ pub struct RequestLog {
 
     // Geolocation
     pub country_code: Option<String>,
+    pub city: Option<String>,
 
     // Response
     pub status_code: u16,

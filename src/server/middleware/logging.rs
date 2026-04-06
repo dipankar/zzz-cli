@@ -57,7 +57,8 @@ pub async fn log_request(
         .and_then(|h| h.to_str().ok())
         .map(|s| s.to_string());
 
-    let country_code = headers
+    // CDN-provided country code (fallback if no GeoIP)
+    let cdn_country_code = headers
         .get("cf-ipcountry")
         .or_else(|| headers.get("x-vercel-ip-country"))
         .and_then(|h| h.to_str().ok())
@@ -77,8 +78,24 @@ pub async fn log_request(
         .or(host.clone())
         .unwrap_or_else(|| "unknown".to_string());
 
+    // GeoIP lookup (before hashing, using raw IP)
+    // Fallback chain: MaxMind .mmdb → CDN headers → None
+    let (country_code, city) = if let Some(ref geoip) = state.geoip {
+        let geo = geoip.lookup(&ip);
+        (geo.country_code.or(cdn_country_code), geo.city)
+    } else {
+        (cdn_country_code, None)
+    };
+
     // Hash IP for privacy
-    let ip_hash = {
+    // If daily_salt is enabled, add today's date to the hash input so the same IP
+    // produces a different hash each day (GDPR-exempt anonymization)
+    let ip_hash = if state.config.consent.daily_salt {
+        let salt = format!("{}:{}", ip, chrono::Utc::now().format("%Y-%m-%d"));
+        let mut hasher = Sha256::new();
+        hasher.update(salt.as_bytes());
+        format!("{:x}", hasher.finalize())
+    } else {
         let mut hasher = Sha256::new();
         hasher.update(ip.as_bytes());
         format!("{:x}", hasher.finalize())
@@ -121,12 +138,13 @@ pub async fn log_request(
         utm_term: utm.3,
         utm_content: utm.4,
         country_code,
+        city,
         status_code: status,
         response_time_ms: elapsed.as_millis() as u32,
-        response_size_bytes: 0, // Not easily available from response
+        response_size_bytes: 0,
     };
 
-    // Record asynchronously - don't block the response
+    // Record — don't block the response
     let repo = state.analytics_db.repository();
     if let Err(e) = repo.record_request(&log) {
         tracing::warn!("Failed to log request for {}: {}", path, e);

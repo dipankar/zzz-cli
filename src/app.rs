@@ -48,11 +48,17 @@ pub enum Commands {
     /// Combine analytics with webmaster data
     Combine(CombineArgs),
 
+    /// Saved funnel management and sequential analysis
+    Funnel(FunnelArgs),
+
     /// Content optimization insights (pre-built analytics for agents)
     Insights(InsightsArgs),
 
     /// Discover available dimensions, metrics, tables, and commands
     Schema(SchemaArgs),
+
+    /// Sync analytics data from S3 to local storage
+    Sync(SyncArgs),
 
     /// Ingest web server logs (nginx/Caddy/Apache) -- optional
     Ingest(IngestArgs),
@@ -97,6 +103,18 @@ pub enum SiteCommands {
         collector_url: String,
         #[arg(long)]
         api_key: String,
+        /// S3 bucket name (required)
+        #[arg(long)]
+        s3_bucket: String,
+        /// S3 region
+        #[arg(long, default_value = "us-east-1")]
+        s3_region: String,
+        /// S3 key prefix
+        #[arg(long, default_value = "v1/")]
+        s3_prefix: String,
+        /// S3 endpoint (for R2/MinIO/DO Spaces)
+        #[arg(long)]
+        s3_endpoint: Option<String>,
     },
     /// Remove a registered site
     Remove { alias: String },
@@ -287,6 +305,18 @@ pub enum DataCommands {
         #[arg(long)]
         partition: String,
     },
+    /// Erase all data for a given ip_hash or session_id (GDPR right to erasure)
+    Erase {
+        /// IP hash to erase
+        #[arg(long)]
+        ip_hash: Option<String>,
+        /// Session ID to erase
+        #[arg(long)]
+        session_id: Option<String>,
+        /// Skip confirmation prompt
+        #[arg(long)]
+        confirm: bool,
+    },
 }
 
 // === DB ===
@@ -307,6 +337,40 @@ pub enum DbCommands {
     Clear {
         #[arg(long)]
         source: Option<String>,
+    },
+}
+
+// === Funnel ===
+
+#[derive(Args)]
+pub struct FunnelArgs {
+    #[command(subcommand)]
+    pub command: FunnelCommands,
+}
+
+#[derive(Subcommand)]
+pub enum FunnelCommands {
+    /// Create a saved funnel
+    Create {
+        /// Funnel name (slug)
+        name: String,
+        /// Comma-separated page paths
+        #[arg(long, value_delimiter = ',')]
+        steps: Vec<String>,
+    },
+    /// List saved funnels
+    List,
+    /// Run a saved funnel with sequential analysis
+    Run {
+        /// Funnel name
+        name: String,
+        #[arg(long, default_value = "30d")]
+        range: String,
+    },
+    /// Delete a saved funnel
+    Delete {
+        /// Funnel name
+        name: String,
     },
 }
 
@@ -415,6 +479,15 @@ pub enum SchemaCommands {
     Tables,
     /// List all CLI commands an agent can call
     Commands,
+}
+
+// === Sync ===
+
+#[derive(Args)]
+pub struct SyncArgs {
+    /// Force full re-sync (ignore local state)
+    #[arg(long)]
+    pub force: bool,
 }
 
 // === Ingest ===

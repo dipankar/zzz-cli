@@ -54,6 +54,7 @@ fn authenticated_routes(state: AppState) -> Router<AppState> {
         // Data lifecycle
         .route("/data/status", get(routes::lifecycle::data_status))
         .route("/data/compact", post(routes::lifecycle::compact))
+        .route("/data/erase", post(routes::lifecycle::erase_data))
         // Health & meta
         .route("/health", get(routes::health::health))
         .route("/sites", get(routes::health::list_sites))

@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS request_logs (
     utm_term VARCHAR,
     utm_content VARCHAR,
     country_code VARCHAR,
+    city VARCHAR,
     status_code SMALLINT,
     response_time_ms INTEGER,
     response_size_bytes BIGINT,

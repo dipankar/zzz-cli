@@ -26,9 +26,9 @@ impl AnalyticsRepository {
                 id, site_id, timestamp, method, path, query_string, ip_hash, user_agent,
                 browser, browser_version, os, os_version, device_type, is_bot,
                 referrer, referrer_domain, utm_source, utm_medium, utm_campaign, utm_term, utm_content,
-                country_code, status_code, response_time_ms, response_size_bytes
+                country_code, city, status_code, response_time_ms, response_size_bytes
             ) VALUES (
-                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
             )
             "#,
             params![
@@ -54,6 +54,7 @@ impl AnalyticsRepository {
                 log.utm_term,
                 log.utm_content,
                 log.country_code,
+                log.city,
                 log.status_code as i16,
                 log.response_time_ms as i32,
                 log.response_size_bytes as i64,

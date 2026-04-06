@@ -77,6 +77,20 @@ pub struct SiteConfig {
     pub gsc: Option<GscConfig>,
     #[serde(default)]
     pub bing: Option<BingConfig>,
+    #[serde(default)]
+    pub funnels: HashMap<String, FunnelConfig>,
+    /// S3-compatible object storage for syncing analytics data
+    pub s3: crate::config::S3Config,
+    /// Site ID on the collector (defaults to domain if not set)
+    #[serde(default)]
+    pub site_id: Option<String>,
+}
+
+/// Saved funnel configuration
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FunnelConfig {
+    pub name: String,
+    pub steps: Vec<String>,
 }
 
 /// Google Search Console configuration for a site

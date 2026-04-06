@@ -119,4 +119,16 @@ impl CollectorClient {
             .await?;
         Ok(resp.json().await?)
     }
+
+    /// Erase data (GDPR right to erasure)
+    pub async fn erase(&self, request: &serde_json::Value) -> Result<serde_json::Value> {
+        let resp = self
+            .client
+            .post(format!("{}/api/v1/data/erase", self.base_url))
+            .bearer_auth(&self.api_key)
+            .json(request)
+            .send()
+            .await?;
+        Ok(resp.json().await?)
+    }
 }
