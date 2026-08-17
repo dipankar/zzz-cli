@@ -1,0 +1,77 @@
+site_name: zzz Documentation
+site_description: Headless multi-site analytics CLI -- GA4 for agents
+repo_url: https://github.com/anthropics/zzz-cli
+
+theme:
+  name: material
+  palette:
+    - scheme: default
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - scheme: slate
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.sections
+    - navigation.expand
+    - navigation.indexes
+    - content.code.copy
+    - search.suggest
+    - toc.follow
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - tables
+  - toc:
+      permalink: true
+
+nav:
+  - Home: index.md
+  - Getting Started:
+    - Installation: getting-started/installation.md
+    - Quick Start: getting-started/quickstart.md
+    - Configuration: getting-started/configuration.md
+  - Collector:
+    - Overview: collector/index.md
+    - Setup: collector/setup.md
+    - API Reference: collector/api.md
+    - Tracking Script: collector/tracking.md
+    - Security: collector/security.md
+  - CLI:
+    - Overview: cli/index.md
+    - Command Reference: cli/reference.md
+    - Site Management: cli/site-management.md
+    - Output Formats: cli/output-formats.md
+  - Analytics:
+    - Overview: analytics/index.md
+    - Reports: analytics/overview.md
+    - Query Engine: analytics/query-engine.md
+    - Real-Time: analytics/realtime.md
+    - Funnel Analysis: analytics/funnel.md
+    - SQL Queries: analytics/sql.md
+  - Data Management:
+    - Overview: data/index.md
+    - Schema Reference: data/schema.md
+    - Data Lifecycle: data/lifecycle.md
+    - S3 Archival: data/s3-archival.md
+  - Integrations:
+    - Overview: integrations/index.md
+    - Astro: integrations/astro.md
+    - Google Search Console: integrations/google-search-console.md
+    - Bing Webmaster Tools: integrations/bing-webmaster.md
+    - Multi-Site: integrations/multi-site.md
+  - Reference:
+    - Environment Variables: reference/environment-variables.md
+    - Roadmap: reference/roadmap.md

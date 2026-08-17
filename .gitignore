@@ -1,0 +1,28 @@
+# Build artifacts
+/target
+
+# Data files
+/data/*.db
+/data/*.duckdb
+/data/*.duckdb.wal
+/data/archive/
+
+# Local CLI data
+.zzz/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Env files
+.env
+.env.local
+
+# Logs
+*.log
