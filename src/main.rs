@@ -11,6 +11,7 @@ mod commands;
 mod config;
 mod db;
 mod error;
+mod geoip;
 mod ingest;
 mod lifecycle;
 mod models;
@@ -44,8 +45,8 @@ async fn main() -> Result<()> {
         }
 
         Commands::Site(args) => match args.command {
-            SiteCommands::Add { alias, name, domain, collector_url, api_key } => {
-                commands::site::add(&alias, &name, &domain, &collector_url, &api_key).await
+            SiteCommands::Add { alias, name, domain, collector_url, api_key, s3_bucket, s3_region, s3_prefix, s3_endpoint } => {
+                commands::site::add(&alias, &name, &domain, &collector_url, &api_key, &s3_bucket, &s3_region, &s3_prefix, s3_endpoint.as_deref()).await
             }
             SiteCommands::Remove { alias } => commands::site::remove(&alias).await,
             SiteCommands::List => commands::site::list(format).await,
@@ -109,6 +110,17 @@ async fn main() -> Result<()> {
             }
         },
 
+        Commands::Funnel(args) => match args.command {
+            FunnelCommands::Create { name, steps } => {
+                commands::funnel::create(&name, &steps, site).await
+            }
+            FunnelCommands::List => commands::funnel::list(site, format).await,
+            FunnelCommands::Run { name, range } => {
+                commands::funnel::run(&name, &range, site, format).await
+            }
+            FunnelCommands::Delete { name } => commands::funnel::delete(&name, site).await,
+        },
+
         Commands::Insights(args) => match args.command {
             InsightsCommands::TopContent { range, limit, compare } => {
                 commands::insights::top_content(site, &range, limit, compare, format).await
@@ -147,6 +159,10 @@ async fn main() -> Result<()> {
             SchemaCommands::Commands => commands::schema::commands(format).await,
         },
 
+        Commands::Sync(args) => {
+            commands::sync::run(site, format, args.force).await
+        }
+
         Commands::Ingest(args) => {
             if args.watch {
                 commands::ingest::watch(&args.logfile, args.log_format, &args.site_id, &args.config).await
@@ -162,6 +178,9 @@ async fn main() -> Result<()> {
             DataCommands::Archive { partition } => commands::data::archive(site, &partition).await,
             DataCommands::Restore { partition } => commands::data::restore(site, &partition).await,
             DataCommands::Delete { partition } => commands::data::delete(site, &partition).await,
+            DataCommands::Erase { ip_hash, session_id, confirm } => {
+                commands::data::erase(site, ip_hash.as_deref(), session_id.as_deref(), confirm, format).await
+            }
         },
 
         Commands::Db(args) => match args.command {

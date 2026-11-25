@@ -5,7 +5,24 @@ use anyhow::Result;
 
 use crate::config::load_collector_config;
 use crate::db::connection::AnalyticsDb;
+use crate::geoip::GeoIpLookup;
 use crate::ingest::parser::{self, LogFormat};
+
+/// Load GeoIP from config if configured
+fn load_geoip(config: &crate::config::CollectorConfig) -> Option<GeoIpLookup> {
+    config.geoip.mmdb_path.as_ref().and_then(|path| {
+        match GeoIpLookup::open(Path::new(path)) {
+            Ok(reader) => {
+                tracing::info!("GeoIP database loaded from {}", path);
+                Some(reader)
+            }
+            Err(e) => {
+                tracing::warn!("Failed to load GeoIP database: {}", e);
+                None
+            }
+        }
+    })
+}
 
 /// Ingest a log file (one-shot)
 pub async fn run(
@@ -19,6 +36,8 @@ pub async fn run(
     std::fs::create_dir_all(&config.data.dir)?;
     let db = AnalyticsDb::open(&db_path)?;
     let repo = db.repository();
+    let geoip = load_geoip(&config);
+    let daily_salt = config.consent.daily_salt;
 
     let file = std::fs::File::open(logfile)?;
     let reader = BufReader::new(file);
@@ -39,12 +58,8 @@ pub async fn run(
             continue;
         }
 
-        match parser::parse_line(&line, format, site_id) {
+        match parser::parse_line(&line, format, site_id, geoip.as_ref(), daily_salt) {
             Some(log) => {
-                // Tag source as log_ingest
-                // Note: source field is in the schema but not yet in the RequestLog struct insert.
-                // For now we use the standard record_request which doesn't set source.
-                // TODO: Add source field to record_request INSERT
                 if let Err(e) = repo.record_request(&log) {
                     tracing::warn!("Failed to ingest line: {}", e);
                     skipped += 1;
@@ -74,9 +89,10 @@ pub async fn watch(
     std::fs::create_dir_all(&config.data.dir)?;
     let db = AnalyticsDb::open(&db_path)?;
     let repo = db.repository();
+    let geoip = load_geoip(&config);
+    let daily_salt = config.consent.daily_salt;
 
     let mut file = std::fs::File::open(logfile)?;
-    // Seek to end so we only process new lines
     file.seek(SeekFrom::End(0))?;
 
     tracing::info!("Watching {} for new log lines...", logfile.display());
@@ -89,7 +105,6 @@ pub async fn watch(
         line.clear();
         match reader.read_line(&mut line) {
             Ok(0) => {
-                // No new data, wait briefly
                 tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
             }
             Ok(_) => {
@@ -97,7 +112,7 @@ pub async fn watch(
                 if trimmed.is_empty() {
                     continue;
                 }
-                if let Some(log) = parser::parse_line(trimmed, format, site_id) {
+                if let Some(log) = parser::parse_line(trimmed, format, site_id, geoip.as_ref(), daily_salt) {
                     if let Err(e) = repo.record_request(&log) {
                         tracing::warn!("Failed to ingest line: {}", e);
                     } else {

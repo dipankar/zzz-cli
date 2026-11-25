@@ -15,17 +15,26 @@ ingest_requires_auth = false
 [cors]
 allowed_origins = []
 
+# GeoIP (optional - falls back to CDN headers if not configured)
+[geoip]
+# mmdb_path = "/path/to/GeoLite2-City.mmdb"
+
+# Privacy consent
+[consent]
+mode = "exempt"      # exempt (no banner, GDPR-exempt) | strict (opt-in) | notice (opt-out)
+daily_salt = true    # rotate ip_hash daily for GDPR-exempt anonymization
+
 # Data lifecycle
 [lifecycle]
+flush_interval_secs = 300       # flush buffer every 5 min
+flush_max_rows = 10000          # or when buffer hits 10K rows
+compaction_threshold_files = 10 # compact when >10 files per day
 compact_interval_hours = 24
-compact_scheduled_hour = 3
-split_after_days = 90
-archive_after_days = 180
-max_local_storage_gb = 10
 
-# Uncomment to enable S3 archival
-# [lifecycle.s3]
-# endpoint = ""  # leave empty for AWS S3, set for MinIO/R2/DO Spaces
-# bucket = "zzz-analytics-archive"
-# prefix = "v1/"
-# region = "us-east-1"
+# S3-compatible object storage (required)
+[lifecycle.s3]
+endpoint = ""                   # leave empty for AWS S3, set for MinIO/R2/DO Spaces
+bucket = "zzz-analytics"
+prefix = "v1/"
+region = "us-east-1"
+# Credentials via AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY env vars

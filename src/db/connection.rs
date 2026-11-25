@@ -22,7 +22,12 @@ impl AnalyticsDb {
         })
     }
 
-    /// Create an in-memory database (for testing)
+    /// Wrap an existing connection (for buffer mode)
+    pub fn from_connection(conn: Arc<Mutex<Connection>>) -> Self {
+        Self { conn }
+    }
+
+    /// Create an in-memory database (for testing/buffer)
     pub fn in_memory() -> Result<Self> {
         let conn = Connection::open_in_memory()?;
         conn.execute_batch(SCHEMA)?;

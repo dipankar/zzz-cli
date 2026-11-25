@@ -3,6 +3,7 @@ use regex::Regex;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+use crate::geoip::GeoIpLookup;
 use crate::models::analytics::{DeviceType, RequestLog};
 
 /// Supported log formats
@@ -17,15 +18,15 @@ pub enum LogFormat {
 }
 
 /// Parse a single log line into a RequestLog, or None if unparseable
-pub fn parse_line(line: &str, format: LogFormat, site_id: &str) -> Option<RequestLog> {
+pub fn parse_line(line: &str, format: LogFormat, site_id: &str, geoip: Option<&GeoIpLookup>, daily_salt: bool) -> Option<RequestLog> {
     match format {
-        LogFormat::Auto => parse_json_line(line, site_id).or_else(|| parse_combined_line(line, site_id)),
-        LogFormat::Combined => parse_combined_line(line, site_id),
-        LogFormat::Json => parse_json_line(line, site_id),
+        LogFormat::Auto => parse_json_line(line, site_id, geoip, daily_salt).or_else(|| parse_combined_line(line, site_id, geoip, daily_salt)),
+        LogFormat::Combined => parse_combined_line(line, site_id, geoip, daily_salt),
+        LogFormat::Json => parse_json_line(line, site_id, geoip, daily_salt),
     }
 }
 
-fn parse_combined_line(line: &str, site_id: &str) -> Option<RequestLog> {
+fn parse_combined_line(line: &str, site_id: &str, geoip: Option<&GeoIpLookup>, daily_salt: bool) -> Option<RequestLog> {
     // Combined Log Format:
     // 203.0.113.42 - - [05/Apr/2026:10:15:30 +0000] "GET /path HTTP/1.1" 200 4523 "referer" "user-agent"
     let re = Regex::new(
@@ -45,7 +46,13 @@ fn parse_combined_line(line: &str, site_id: &str) -> Option<RequestLog> {
     let user_agent = caps.get(8)?.as_str();
 
     let timestamp = parse_clf_timestamp(timestamp_str)?;
-    let ip_hash = hash_ip(ip);
+
+    // GeoIP lookup before hashing
+    let (country_code, city) = geoip
+        .map(|g| { let r = g.lookup(ip); (r.country_code, r.city) })
+        .unwrap_or((None, None));
+
+    let ip_hash = hash_ip(ip, daily_salt);
     let (browser, browser_version, os, os_version, device_type, is_bot) =
         parse_user_agent(user_agent);
 
@@ -89,14 +96,15 @@ fn parse_combined_line(line: &str, site_id: &str) -> Option<RequestLog> {
         utm_campaign: None,
         utm_term: None,
         utm_content: None,
-        country_code: None,
+        country_code,
+        city,
         status_code: status,
         response_time_ms: 0,
         response_size_bytes: size,
     })
 }
 
-fn parse_json_line(line: &str, site_id: &str) -> Option<RequestLog> {
+fn parse_json_line(line: &str, site_id: &str, geoip: Option<&GeoIpLookup>, daily_salt: bool) -> Option<RequestLog> {
     let v: serde_json::Value = serde_json::from_str(line).ok()?;
     let obj = v.as_object()?;
 
@@ -156,7 +164,12 @@ fn parse_json_line(line: &str, site_id: &str) -> Option<RequestLog> {
         .and_then(|v| v.as_f64())
         .unwrap_or(0.0);
 
-    let ip_hash = hash_ip(ip);
+    // GeoIP lookup before hashing
+    let (country_code, city) = geoip
+        .map(|g| { let r = g.lookup(ip); (r.country_code, r.city) })
+        .unwrap_or((None, None));
+
+    let ip_hash = hash_ip(ip, daily_salt);
     let (browser, browser_version, os, os_version, device_type, is_bot) =
         parse_user_agent(user_agent);
 
@@ -188,7 +201,8 @@ fn parse_json_line(line: &str, site_id: &str) -> Option<RequestLog> {
         utm_campaign: None,
         utm_term: None,
         utm_content: None,
-        country_code: None,
+        country_code,
+        city,
         status_code: status,
         response_time_ms: (duration_s * 1000.0) as u32,
         response_size_bytes: size,
@@ -202,9 +216,14 @@ fn parse_clf_timestamp(s: &str) -> Option<DateTime<Utc>> {
         .ok()
 }
 
-fn hash_ip(ip: &str) -> String {
+fn hash_ip(ip: &str, daily_salt: bool) -> String {
+    let input = if daily_salt {
+        format!("{}:{}", ip, chrono::Utc::now().format("%Y-%m-%d"))
+    } else {
+        ip.to_string()
+    };
     let mut hasher = Sha256::new();
-    hasher.update(ip.as_bytes());
+    hasher.update(input.as_bytes());
     format!("{:x}", hasher.finalize())
 }
 

@@ -17,6 +17,10 @@ pub struct CollectorConfig {
     pub cors: CorsConfig,
     #[serde(default)]
     pub lifecycle: LifecycleConfig,
+    #[serde(default)]
+    pub geoip: GeoIpConfig,
+    #[serde(default)]
+    pub consent: ConsentConfig,
 }
 
 impl Default for CollectorConfig {
@@ -27,6 +31,8 @@ impl Default for CollectorConfig {
             auth: AuthConfig::default(),
             cors: CorsConfig::default(),
             lifecycle: LifecycleConfig::default(),
+            geoip: GeoIpConfig::default(),
+            consent: ConsentConfig::default(),
         }
     }
 }
@@ -117,8 +123,17 @@ pub struct LifecycleConfig {
     pub archive_after_days: u32,
     #[serde(default = "default_max_storage")]
     pub max_local_storage_gb: u32,
-    #[serde(default)]
-    pub s3: Option<S3Config>,
+    /// Buffer flush interval in seconds (for S3 mode)
+    #[serde(default = "default_flush_interval")]
+    pub flush_interval_secs: u64,
+    /// Max rows in buffer before forcing a flush
+    #[serde(default = "default_flush_max_rows")]
+    pub flush_max_rows: u64,
+    /// Number of files per day before compaction kicks in
+    #[serde(default = "default_compaction_threshold")]
+    pub compaction_threshold_files: u32,
+    /// S3-compatible object storage (required)
+    pub s3: S3Config,
 }
 
 impl Default for LifecycleConfig {
@@ -129,7 +144,10 @@ impl Default for LifecycleConfig {
             split_after_days: default_split_days(),
             archive_after_days: default_archive_days(),
             max_local_storage_gb: default_max_storage(),
-            s3: None,
+            flush_interval_secs: default_flush_interval(),
+            flush_max_rows: default_flush_max_rows(),
+            compaction_threshold_files: default_compaction_threshold(),
+            s3: S3Config::default(),
         }
     }
 }
@@ -149,9 +167,19 @@ fn default_archive_days() -> u32 {
 fn default_max_storage() -> u32 {
     10
 }
+fn default_flush_interval() -> u64 {
+    300
+}
+fn default_flush_max_rows() -> u64 {
+    10_000
+}
+fn default_compaction_threshold() -> u32 {
+    10
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct S3Config {
+    /// Leave empty for AWS S3; set for MinIO/R2/DO Spaces
     #[serde(default)]
     pub endpoint: String,
     pub bucket: String,
@@ -159,6 +187,22 @@ pub struct S3Config {
     pub prefix: String,
     #[serde(default = "default_region")]
     pub region: String,
+    /// Optional inline credentials (prefer env vars AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY)
+    pub access_key_id: Option<String>,
+    pub secret_access_key: Option<String>,
+}
+
+impl Default for S3Config {
+    fn default() -> Self {
+        Self {
+            endpoint: String::new(),
+            bucket: "zzz-analytics".to_string(),
+            prefix: default_s3_prefix(),
+            region: default_region(),
+            access_key_id: None,
+            secret_access_key: None,
+        }
+    }
 }
 
 fn default_s3_prefix() -> String {
@@ -167,6 +211,45 @@ fn default_s3_prefix() -> String {
 
 fn default_region() -> String {
     "us-east-1".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GeoIpConfig {
+    /// Path to MaxMind GeoLite2-City.mmdb file
+    pub mmdb_path: Option<String>,
+}
+
+impl Default for GeoIpConfig {
+    fn default() -> Self {
+        Self { mmdb_path: None }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConsentConfig {
+    /// Consent mode: "exempt" (no banner, GDPR-exempt), "strict" (opt-in), "notice" (opt-out)
+    #[serde(default = "default_consent_mode")]
+    pub mode: String,
+    /// Use daily-rotating salt for ip_hash (true = GDPR-exempt, false = persistent hash)
+    #[serde(default = "default_daily_salt")]
+    pub daily_salt: bool,
+}
+
+impl Default for ConsentConfig {
+    fn default() -> Self {
+        Self {
+            mode: default_consent_mode(),
+            daily_salt: default_daily_salt(),
+        }
+    }
+}
+
+fn default_consent_mode() -> String {
+    "exempt".to_string()
+}
+
+fn default_daily_salt() -> bool {
+    true
 }
 
 /// Load collector config from a TOML file

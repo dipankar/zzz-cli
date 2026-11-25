@@ -5,7 +5,17 @@ use crate::models::site::{OutputFormat, SiteConfig};
 use crate::output;
 
 /// Add a new site
-pub async fn add(alias: &str, name: &str, domain: &str, collector_url: &str, api_key: &str) -> Result<()> {
+pub async fn add(
+    alias: &str,
+    name: &str,
+    domain: &str,
+    collector_url: &str,
+    api_key: &str,
+    s3_bucket: &str,
+    s3_region: &str,
+    s3_prefix: &str,
+    s3_endpoint: Option<&str>,
+) -> Result<()> {
     let mut config = load_cli_config()?;
     config.sites.insert(
         alias.to_string(),
@@ -16,6 +26,16 @@ pub async fn add(alias: &str, name: &str, domain: &str, collector_url: &str, api
             api_key: api_key.to_string(),
             gsc: None,
             bing: None,
+            funnels: std::collections::HashMap::new(),
+            s3: crate::config::S3Config {
+                endpoint: s3_endpoint.unwrap_or("").to_string(),
+                bucket: s3_bucket.to_string(),
+                prefix: s3_prefix.to_string(),
+                region: s3_region.to_string(),
+                access_key_id: None,
+                secret_access_key: None,
+            },
+            site_id: Some(domain.to_string()),
         },
     );
     if config.settings.default_site.is_none() {
