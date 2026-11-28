@@ -48,11 +48,16 @@ nav:
     - Setup: collector/setup.md
     - API Reference: collector/api.md
     - Tracking Script: collector/tracking.md
+    - Privacy & Consent: collector/privacy.md
     - Security: collector/security.md
   - CLI:
     - Overview: cli/index.md
     - Command Reference: cli/reference.md
     - Site Management: cli/site-management.md
+    - Sync: cli/sync.md
+    - Schema (Introspection): cli/schema-cmd.md
+    - Funnel Management: cli/funnel.md
+    - Log Ingestion: cli/ingest.md
     - Output Formats: cli/output-formats.md
   - Analytics:
     - Overview: analytics/index.md
@@ -61,11 +66,13 @@ nav:
     - Real-Time: analytics/realtime.md
     - Funnel Analysis: analytics/funnel.md
     - SQL Queries: analytics/sql.md
+  - Content Insights:
+    - Overview: analytics/index.md
   - Data Management:
     - Overview: data/index.md
     - Schema Reference: data/schema.md
+    - S3 Storage: data/s3-archival.md
     - Data Lifecycle: data/lifecycle.md
-    - S3 Archival: data/s3-archival.md
   - Integrations:
     - Overview: integrations/index.md
     - Astro: integrations/astro.md

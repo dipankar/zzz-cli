@@ -194,17 +194,92 @@ zzz combine overview [--range 30d]
 
 ---
 
+## zzz sync
+
+Sync analytics data from S3 to local DuckDB.
+
+```bash
+zzz sync [--force]
+```
+
+See [Sync](sync.md) for details on incremental date-based sync.
+
+---
+
+## zzz insights
+
+Content optimization insights (pre-built analytics for agents).
+
+```bash
+zzz insights top-content [--range 30d] [--limit 20] [--compare]
+zzz insights underperforming [--range 30d] [--limit 20]
+zzz insights trending [--range 7d] [--limit 20]
+zzz insights declining [--range 7d] [--limit 20]
+zzz insights engagement [--range 30d] [--path /blog/post]
+zzz insights sources [--range 30d] [--limit 20]
+zzz insights conversions [--range 30d] [--limit 20]
+zzz insights crawl-health [--range 30d] [--limit 20]
+zzz insights compare --current 7d --previous 7d
+```
+
+---
+
+## zzz funnel
+
+Saved funnel management and sequential analysis.
+
+```bash
+zzz funnel create <name> --steps /a,/b,/c
+zzz funnel list
+zzz funnel run <name> [--range 30d]
+zzz funnel delete <name>
+```
+
+See [Funnel Management](funnel.md) for details.
+
+---
+
+## zzz schema
+
+Discover available dimensions, metrics, tables, and commands.
+
+```bash
+zzz schema dimensions [--format json]
+zzz schema metrics [--format json]
+zzz schema filters [--format json]
+zzz schema tables [--format json]
+zzz schema commands [--format json]
+```
+
+See [Schema](schema-cmd.md) for details.
+
+---
+
+## zzz ingest
+
+Ingest web server logs (optional).
+
+```bash
+zzz ingest <LOGFILE> --site-id <DOMAIN> [--log-format auto|combined|json] [--watch]
+```
+
+See [Log Ingestion](ingest.md) for details.
+
+---
+
 ## zzz data
 
-Data lifecycle management on the collector.
+Data lifecycle management on S3.
 
 ```bash
 zzz data status                        # storage and partition info
-zzz data compact                       # vacuum and optimize
+zzz data compact                       # merge small Parquet files on S3
 zzz data split [--before 90]           # split old data into partitions
 zzz data archive --partition 2025-Q4   # push partition to S3
 zzz data restore --partition 2025-Q4   # pull partition from S3
 zzz data delete --partition 2025-Q4    # permanently delete
+zzz data erase --ip-hash <HASH> --confirm  # GDPR right to erasure
+zzz data erase --session-id <ID> --confirm
 ```
 
 ---

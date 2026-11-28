@@ -9,132 +9,123 @@ zzz uses two configuration files:
 
 ```toml
 [server]
-host = "127.0.0.1"     # bind address
-port = 3001             # listen port
+host = "127.0.0.1"
+port = 3001
 
 [data]
-dir = "data"            # directory for DuckDB analytics database
+dir = "data"                       # temp dir for buffer flush files
 
 [auth]
-keys = ["your-secret-key"]     # API keys for authenticated endpoints
-ingest_requires_auth = false   # if true, pageview/event ingestion requires auth too
+keys = ["your-secret-key"]
+ingest_requires_auth = false
 
 [cors]
-allowed_origins = [            # origins allowed to send analytics
-  "https://example.com",
-  "https://blog.example.com"
-]
-# Leave empty to allow all origins
+allowed_origins = ["https://example.com"]
+
+[geoip]
+# mmdb_path = "/path/to/GeoLite2-City.mmdb"
+
+[consent]
+mode = "exempt"                    # exempt | strict | notice
+daily_salt = true                  # rotate ip_hash daily for GDPR
 
 [lifecycle]
-compact_interval_hours = 24    # how often to auto-compact (hours)
-compact_scheduled_hour = 3     # hour of day to run compaction (0-23)
-split_after_days = 90          # split data older than this into partitions
-archive_after_days = 180       # archive partitions older than this to S3
-max_local_storage_gb = 10      # archive oldest when local storage exceeds this
+flush_interval_secs = 300          # flush buffer to S3 every 5 min
+flush_max_rows = 10000             # or when buffer hits 10K rows
+compaction_threshold_files = 10    # compact when >10 files per day
+compact_interval_hours = 24        # run compaction loop every 24h
 
-# S3-compatible object store for archival (optional)
 [lifecycle.s3]
-endpoint = ""                  # empty for AWS S3; set for MinIO/R2/DO Spaces
-bucket = "zzz-analytics-archive"
-prefix = "v1/"
+endpoint = ""                      # empty for AWS S3; set for R2/MinIO
+bucket = "zzz-analytics"           # S3 bucket name (required)
+prefix = "v1/"                     # key prefix
 region = "us-east-1"
-# Credentials via AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY env vars
+# access_key_id = "..."           # or use AWS_ACCESS_KEY_ID env var
+# secret_access_key = "..."       # or use AWS_SECRET_ACCESS_KEY env var
 ```
 
-### Server Section
+### Section Reference
 
-| Field | Default | Description |
-|-------|---------|-------------|
-| `host` | `127.0.0.1` | Address to bind the collector to |
-| `port` | `3001` | Port to listen on |
-
-### Data Section
-
-| Field | Default | Description |
-|-------|---------|-------------|
-| `dir` | `data` | Directory for the DuckDB analytics database file |
-
-### Auth Section
-
-| Field | Default | Description |
-|-------|---------|-------------|
-| `keys` | `[]` | API keys for authenticated endpoints (query, lifecycle) |
-| `ingest_requires_auth` | `false` | Whether pageview/event/form endpoints require auth |
-
-### CORS Section
-
-| Field | Default | Description |
-|-------|---------|-------------|
-| `allowed_origins` | `[]` | Allowed origins for CORS. Empty allows all. |
-
-### Lifecycle Section
-
-| Field | Default | Description |
-|-------|---------|-------------|
-| `compact_interval_hours` | `24` | Auto-compaction interval |
-| `compact_scheduled_hour` | `3` | Hour of day for scheduled compaction |
-| `split_after_days` | `90` | Data older than this is eligible for splitting |
-| `archive_after_days` | `180` | Partitions older than this are eligible for archival |
-| `max_local_storage_gb` | `10` | Maximum local storage before auto-archiving |
+| Section | Field | Default | Description |
+|---------|-------|---------|-------------|
+| `server` | `host` | `127.0.0.1` | Bind address |
+| `server` | `port` | `3001` | Listen port |
+| `data` | `dir` | `data` | Temp directory for flush files |
+| `auth` | `keys` | `[]` | API keys for `/api/v1/*` endpoints |
+| `auth` | `ingest_requires_auth` | `false` | Require auth on ingestion endpoints |
+| `cors` | `allowed_origins` | `[]` | CORS allowed origins (empty = all) |
+| `geoip` | `mmdb_path` | none | Path to MaxMind GeoLite2-City.mmdb |
+| `consent` | `mode` | `exempt` | Consent mode: `exempt`, `strict`, `notice` |
+| `consent` | `daily_salt` | `true` | Daily-rotating IP hash salt |
+| `lifecycle` | `flush_interval_secs` | `300` | Buffer flush interval (seconds) |
+| `lifecycle` | `flush_max_rows` | `10000` | Max buffer rows before flush |
+| `lifecycle` | `compaction_threshold_files` | `10` | Files per day to trigger compaction |
+| `lifecycle` | `compact_interval_hours` | `24` | Compaction loop interval |
+| `lifecycle.s3` | `bucket` | required | S3 bucket name |
+| `lifecycle.s3` | `endpoint` | `""` | Custom endpoint for R2/MinIO |
+| `lifecycle.s3` | `prefix` | `v1/` | Key prefix |
+| `lifecycle.s3` | `region` | `us-east-1` | AWS region |
 
 ---
 
 ## CLI Configuration (~/.zzz/config.toml)
 
-The CLI configuration manages your registered sites and preferences. It is automatically created when you run `zzz site add`.
+Created automatically by `zzz site add`.
 
 ```toml
 [settings]
-default_site = "mysite"    # site used when --site is not specified
-output_format = "table"    # default output format: table, json, csv
+default_site = "mysite"
+output_format = "table"
 
 [sites.mysite]
-name = "My Production Site"
+name = "My Site"
 domain = "example.com"
 collector_url = "https://collector.example.com:3001"
 api_key = "your-secret-key"
+site_id = "example.com"
+
+[sites.mysite.s3]
+bucket = "zzz-analytics"
+prefix = "v1/"
+region = "us-east-1"
 
 [sites.mysite.gsc]
 property_url = "sc-domain:example.com"
 
 [sites.mysite.bing]
-api_key = "bing-webmaster-api-key"
+api_key = "bing-key"
 site_url = "https://example.com"
 
-[sites.blog]
-name = "Tech Blog"
-domain = "blog.example.com"
-collector_url = "https://collector.example.com:3001"
-api_key = "another-secret-key"
+[sites.mysite.funnels.checkout]
+name = "checkout"
+steps = ["/cart", "/checkout", "/payment", "/thank-you"]
 ```
 
-### Settings
-
-| Field | Default | Description |
-|-------|---------|-------------|
-| `default_site` | none | Site alias used when `--site` is not specified |
-| `output_format` | `table` | Default output: `table`, `json`, or `csv` |
-
-### Site Configuration
+### Site Fields
 
 | Field | Required | Description |
 |-------|----------|-------------|
 | `name` | yes | Human-readable name |
 | `domain` | yes | Domain being tracked |
-| `collector_url` | yes | URL of the zzz collector for this site |
-| `api_key` | yes | API key matching the collector's `[auth].keys` |
-| `gsc.property_url` | no | Google Search Console property URL |
-| `bing.api_key` | no | Bing Webmaster Tools API key |
-| `bing.site_url` | no | Site URL registered in Bing Webmaster |
+| `collector_url` | yes | URL of the zzz collector |
+| `api_key` | yes | API key matching collector's `[auth].keys` |
+| `s3.bucket` | yes | S3 bucket for syncing data |
+| `s3.region` | no | S3 region (default: us-east-1) |
+| `s3.prefix` | no | S3 key prefix (default: v1/) |
+| `s3.endpoint` | no | Custom S3 endpoint for R2/MinIO |
+| `site_id` | no | Site ID (defaults to domain) |
+| `gsc.property_url` | no | Google Search Console property |
+| `bing.api_key` | no | Bing Webmaster API key |
 
-### ~/.zzz/ Directory Layout
+### Local Data Layout
 
 ```
 ~/.zzz/
-  config.toml              # CLI configuration
-  tokens/                  # OAuth2 tokens
-    mysite_gsc.json        # GSC tokens for "mysite"
-  data/                    # Local cached data
-    mysite.duckdb          # Cached analytics + webmaster data
+  config.toml                  # CLI configuration
+  tokens/                      # OAuth2 tokens
+    mysite_gsc.json
+  data/
+    mysite/
+      analytics.duckdb         # local DuckDB (query target)
+      sync_state.json          # incremental sync tracking
 ```

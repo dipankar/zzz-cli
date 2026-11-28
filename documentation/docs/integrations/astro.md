@@ -37,6 +37,7 @@ In your base Astro layout (e.g., `src/layouts/Base.astro`):
     <script
       src="http://localhost:3001/analytics.js"
       data-endpoint="http://localhost:3001/api/analytics"
+      data-consent-mode="exempt"
       async
       defer></script>
   </body>

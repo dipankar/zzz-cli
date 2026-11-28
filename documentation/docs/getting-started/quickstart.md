@@ -1,10 +1,10 @@
 # Quick Start
 
-This guide gets you from zero to querying analytics in 5 minutes.
+Get from zero to querying analytics in 5 minutes.
 
 ## 1. Configure the Collector
 
-Create or edit `zzz.toml` in your project directory:
+Create `zzz.toml`. S3-compatible storage is required:
 
 ```toml
 [server]
@@ -19,7 +19,29 @@ keys = ["my-secret-api-key"]
 ingest_requires_auth = false
 
 [cors]
-allowed_origins = ["http://localhost:4321"]  # your Astro dev server
+allowed_origins = ["http://localhost:4321"]
+
+[consent]
+mode = "exempt"
+daily_salt = true
+
+[lifecycle]
+flush_interval_secs = 300
+flush_max_rows = 10000
+compaction_threshold_files = 10
+compact_interval_hours = 24
+
+[lifecycle.s3]
+bucket = "zzz-analytics"
+region = "us-east-1"
+# endpoint = "https://account.r2.cloudflarestorage.com"  # for R2/MinIO
+```
+
+Set S3 credentials:
+
+```bash
+export AWS_ACCESS_KEY_ID=your-key
+export AWS_SECRET_ACCESS_KEY=your-secret
 ```
 
 ## 2. Start the Collector
@@ -31,22 +53,17 @@ zzz serve --config zzz.toml
 You should see:
 
 ```
+INFO S3 storage: s3://zzz-analytics/v1/
 INFO Starting zzz collector on 127.0.0.1:3001
-INFO Collector listening on http://127.0.0.1:3001
 ```
 
 ## 3. Add Tracking to Your Site
 
-Add the analytics.js snippet to your site's HTML. For Astro, add to your base layout:
-
 ```html
-<script
-  src="http://localhost:3001/analytics.js"
-  data-endpoint="http://localhost:3001/api/analytics"
-  async defer></script>
+<script src="http://localhost:3001/analytics.js"
+        data-endpoint="http://localhost:3001/api/analytics"
+        async defer></script>
 ```
-
-The collector serves the tracking script automatically at `/analytics.js`.
 
 ## 4. Register the Site in CLI
 
@@ -55,42 +72,48 @@ zzz site add mysite \
   --name "My Site" \
   --domain localhost \
   --collector-url http://localhost:3001 \
-  --api-key my-secret-api-key
+  --api-key my-secret-api-key \
+  --s3-bucket zzz-analytics
 ```
 
-Verify connectivity:
+## 5. Generate Traffic & Sync
+
+Visit your site, click around. Then sync the data locally:
 
 ```bash
-zzz site status
+zzz sync
 ```
 
-## 5. Generate Some Traffic
+Output:
 
-Visit your site in a browser. Click around, scroll pages. The collector is now recording:
+```
+Remote manifest: 3 partitions, updated 2026-04-06 10:20:00
+3 new partition(s) to sync (after start).
+  Downloading data/request_logs/2026-04-06T10-15-00.parquet...
+  Downloading data/engagement_events/2026-04-06T10-15-00.parquet...
+Sync complete. 1523 request_logs, 456 events. Synced through 2026-04-06.
+```
 
-- Every HTTP request (server-side)
-- Page views, scroll depth, time on page, link clicks (client-side)
-
-## 6. Query Your Analytics
+## 6. Query Locally
 
 ```bash
-# Overview dashboard
+# Overview
 zzz analytics overview
 
-# Top pages
-zzz analytics pages --range 7d
+# Top content with engagement scoring
+zzz insights top-content --format json
 
-# JSON output (for piping to jq or agent consumption)
-zzz analytics overview --format json
+# Discover available commands (for agents)
+zzz schema commands --format json
 
-# Raw SQL against DuckDB
+# Raw SQL
 zzz analytics sql "SELECT path, COUNT(*) as views FROM request_logs GROUP BY path ORDER BY views DESC LIMIT 10"
 ```
 
 ## What's Next
 
-- [Configuration Reference](configuration.md) -- full zzz.toml documentation
-- [Collector API](../collector/api.md) -- all API endpoints
+- [Configuration Reference](configuration.md)
+- [Sync](../cli/sync.md) -- incremental sync details
 - [Query Engine](../analytics/query-engine.md) -- GA4-style structured queries
-- [Multi-Site Setup](../integrations/multi-site.md) -- manage multiple domains
-- [Astro Integration](../integrations/astro.md) -- detailed Astro hybrid mode guide
+- [Content Insights](../analytics/index.md) -- agent-friendly optimization commands
+- [Privacy & Consent](../collector/privacy.md) -- GDPR modes

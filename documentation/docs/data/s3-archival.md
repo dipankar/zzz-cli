@@ -1,98 +1,100 @@
-# S3 Archival
+# S3 Storage
 
-zzz can archive old data partitions to any S3-compatible object store: AWS S3, Cloudflare R2, MinIO, DigitalOcean Spaces.
+S3-compatible object storage is the primary storage backend for zzz. The collector buffers events in memory and flushes them as Parquet files to S3. The CLI syncs Parquet from S3 to a local DuckDB for querying.
+
+## How It Works
+
+```
+Collector Buffer → Flush (Parquet) → S3 → Sync → Local DuckDB → Query
+```
+
+1. **Buffer**: Collector writes events to an in-memory DuckDB
+2. **Flush**: Every 5 minutes (or 10K rows), exports buffer as Parquet files to S3
+3. **Manifest**: `manifest.json` on S3 tracks all Parquet files with date ranges, sizes, checksums
+4. **Compact**: Periodically merges small Parquet files into larger ones (fewer S3 files)
+5. **Sync**: CLI reads manifest, downloads only new Parquet files, imports into local DuckDB
+6. **Query**: All analytics queries run on local DuckDB (zero S3 API calls)
+
+## S3 Layout
+
+```
+s3://bucket/{prefix}{site_id}/
+  manifest.json                               # partition index
+  data/
+    request_logs/
+      2026-04-06T10-15-00.parquet            # 5-min flush
+      2026-04-06T10-20-00.parquet
+      2026-04-06_compacted.parquet           # daily compaction
+      2026-04-01_2026-04-30_compacted.parquet # monthly compaction
+    engagement_events/
+      ...
+    form_submissions/
+      ...
+```
 
 ## Configuration
 
-Add an S3 section to `zzz.toml`:
+### Collector (zzz.toml)
 
 ```toml
 [lifecycle.s3]
 endpoint = ""                  # empty for AWS S3
-bucket = "zzz-analytics-archive"
+bucket = "zzz-analytics"       # bucket name (required)
+prefix = "v1/"                 # key prefix
+region = "us-east-1"
+```
+
+### CLI (~/.zzz/config.toml)
+
+```toml
+[sites.mysite.s3]
+bucket = "zzz-analytics"
 prefix = "v1/"
 region = "us-east-1"
 ```
 
-For non-AWS providers:
-
-```toml
-# Cloudflare R2
-[lifecycle.s3]
-endpoint = "https://ACCOUNT_ID.r2.cloudflarestorage.com"
-bucket = "analytics"
-prefix = "zzz/"
-region = "auto"
-
-# MinIO
-[lifecycle.s3]
-endpoint = "http://minio.internal:9000"
-bucket = "analytics"
-prefix = "zzz/"
-region = "us-east-1"
-```
-
-## Credentials
-
-Credentials are provided via environment variables:
+### Credentials
 
 ```bash
 export AWS_ACCESS_KEY_ID=your-key
 export AWS_SECRET_ACCESS_KEY=your-secret
 ```
 
-For R2, use the R2 API tokens. For MinIO, use the MinIO access/secret keys.
+## Supported Providers
 
-## Archiving a Partition
+| Provider | endpoint |
+|----------|----------|
+| AWS S3 | `""` (empty) |
+| Cloudflare R2 | `https://ACCOUNT_ID.r2.cloudflarestorage.com` |
+| MinIO | `http://minio.internal:9000` |
+| DigitalOcean Spaces | `https://REGION.digitaloceanspaces.com` |
 
-```bash
-# First, split old data into partitions
-zzz data split --before 90
+## Compaction
 
-# View available partitions
-zzz data status
-
-# Archive a specific partition
-zzz data archive --partition 2025-Q4
-```
-
-The archive process:
-
-1. Compresses the partition file with zstd
-2. Uploads to the configured S3 bucket
-3. Verifies the upload (checksum)
-4. Updates the `data_partitions` table status to `archived`
-5. Deletes the local partition file
-
-Archived path: `s3://bucket/prefix/site_id/2025-Q4.duckdb.zst`
-
-## Restoring a Partition
+The collector runs compaction automatically (configurable interval). You can also trigger it manually:
 
 ```bash
-zzz data restore --partition 2025-Q4
+zzz data compact
 ```
 
-This downloads the archived file, decompresses it, and makes it available for querying locally.
+Two phases:
 
-## Auto-Archival
+1. **Daily compaction**: merges many 5-minute flush files for a single day into one file
+2. **Monthly compaction**: merges daily files older than 30 days into monthly files
 
-When `max_local_storage_gb` is exceeded, the oldest partitions are archived automatically:
+## Manifest
 
-```toml
-[lifecycle]
-max_local_storage_gb = 10
-archive_after_days = 180
-```
+`manifest.json` is the single source of truth. It lists every Parquet file with:
 
-## Deleting Partitions
+- S3 key, table name, date range (start, end)
+- Row count, file size, SHA-256 checksum
 
-To permanently delete a partition (both local and archived):
+The CLI reads the manifest to determine what to sync. Compaction atomically updates the manifest when files are merged.
 
-```bash
-zzz data delete --partition 2025-Q4
-```
+## Sync Safety
 
-This requires confirmation and cannot be undone.
+Incremental sync is date-based. Already-synced data is never affected by S3 changes:
 
-!!! warning
-    S3 archival is currently in development. The configuration format and commands are stable, but the implementation is being finalized.
+- Compaction of old files is invisible to sync (dates before `last_synced_date`)
+- New data is downloaded as append-only (never truncates local DB)
+- Use `zzz sync --force` for full re-download
