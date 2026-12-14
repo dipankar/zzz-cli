@@ -2,13 +2,23 @@
 
 ## Prerequisites
 
-- **Rust 1.75+** -- install via [rustup](https://rustup.rs/)
+- **Rust 1.85+** (edition 2024) -- install via [rustup](https://rustup.rs/)
 - **C compiler** -- required for DuckDB bundled build (gcc/clang)
+
+zzz is not published on crates.io; install it from the Git repository or build from source.
+
+## Install with Cargo
+
+```bash
+cargo install --git https://github.com/dipankar/zzz-cli
+```
+
+This puts `zzz` in `~/.cargo/bin`.
 
 ## Build from Source
 
 ```bash
-git clone https://github.com/anthropics/zzz-cli.git
+git clone https://github.com/dipankar/zzz-cli.git
 cd zzz-cli
 cargo build --release
 ```

@@ -34,7 +34,7 @@ compact_interval_hours = 24
 # S3-compatible object storage (required)
 [lifecycle.s3]
 endpoint = ""                   # leave empty for AWS S3, set for MinIO/R2/DO Spaces
-bucket = "zzz-analytics"
+bucket = "your-bucket"
 prefix = "v1/"
 region = "us-east-1"
 # Credentials via AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY env vars

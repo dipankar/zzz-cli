@@ -37,7 +37,7 @@ compact_interval_hours = 24        # run compaction loop every 24h
 
 [lifecycle.s3]
 endpoint = ""                      # empty for AWS S3; set for R2/MinIO
-bucket = "zzz-analytics"           # S3 bucket name (required)
+bucket = "your-bucket"           # S3 bucket name (required)
 prefix = "v1/"                     # key prefix
 region = "us-east-1"
 # access_key_id = "..."           # or use AWS_ACCESS_KEY_ID env var
@@ -85,7 +85,7 @@ api_key = "your-secret-key"
 site_id = "example.com"
 
 [sites.mysite.s3]
-bucket = "zzz-analytics"
+bucket = "your-bucket"
 prefix = "v1/"
 region = "us-east-1"
 

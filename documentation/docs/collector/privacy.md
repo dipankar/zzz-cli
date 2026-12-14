@@ -1,18 +1,18 @@
 # Privacy & Consent
 
-zzz is designed to be GDPR-compliant by default, following the same approach as Plausible and Fathom.
+zzz is designed for privacy-friendly, cookie-less analytics, following a similar approach to tools such as Plausible and Fathom. Whether a deployment needs a consent banner depends on your jurisdiction and on how you configure and use it; this page describes what the software does, not legal advice.
 
-## Consent-Exempt by Default
+## Consent-Exempt Mode (default)
 
-In the default `exempt` mode, zzz qualifies for GDPR consent exemption because:
+The default `exempt` mode is intended for deployments that rely on the audience-measurement consent exemption available in some jurisdictions. It is built so that:
 
 - **No cookies** -- sessionStorage only (cleared on tab close)
 - **Daily-rotating IP salt** -- same IP produces different hashes each day, preventing cross-day tracking
 - **No cross-site tracking** -- no fingerprinting
 - **Self-hosted** -- data never leaves your infrastructure
-- **No personal data** -- IPs are hashed (SHA-256), never stored raw
+- **No raw IPs** -- IPs are hashed (SHA-256), never stored raw
 
-The French CNIL has ruled this approach compliant without requiring consent.
+Check the guidance of your data-protection authority (for example the French CNIL's audience-measurement exemption conditions) before relying on this mode. Note that the request log also stores the user agent, referrer and query string, and form submissions store whatever fields the form sends.
 
 ## Daily-Rotating IP Salt
 
@@ -36,7 +36,7 @@ daily_salt = true    # set to false for persistent hashing
 
 | Mode | Banner | Tracking | IP Hashing | Use Case |
 |------|--------|----------|-----------|----------|
-| `exempt` (default) | None | Immediate | Daily-rotating salt | EU sites, GDPR-exempt |
+| `exempt` (default) | None | Immediate | Daily-rotating salt | Consent-exempt audience measurement |
 | `strict` | Opt-in banner | After consent | Standard SHA-256 | Explicit consent required |
 | `notice` | Opt-out banner | Immediate | Daily-rotating salt | Transparency without blocking |
 

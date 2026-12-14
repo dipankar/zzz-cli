@@ -29,7 +29,7 @@ dir = "data"
 keys = ["your-secret-key"]
 
 [lifecycle.s3]
-bucket = "zzz-analytics"
+bucket = "your-bucket"
 region = "us-east-1"
 ```
 

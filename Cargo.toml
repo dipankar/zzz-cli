@@ -4,8 +4,12 @@ version = "0.2.0"
 edition = "2024"
 authors = ["Dipankar Sarkar"]
 license = "MIT"
-description = "Headless multi-site analytics CLI — GA4 for agents"
-repository = "https://github.com/anthropics/zzz-cli"
+description = "Self-hosted multi-site web analytics: S3/Parquet collector plus a DuckDB query CLI for AI agents"
+repository = "https://github.com/dipankar/zzz-cli"
+readme = "README.md"
+rust-version = "1.85"
+# The crates.io name "zzz" belongs to an unrelated crate; install from git instead.
+publish = false
 
 [[bin]]
 name = "zzz"

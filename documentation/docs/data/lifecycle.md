@@ -74,6 +74,6 @@ compaction_threshold_files = 10
 compact_interval_hours = 24
 
 [lifecycle.s3]
-bucket = "zzz-analytics"
+bucket = "your-bucket"
 region = "us-east-1"
 ```

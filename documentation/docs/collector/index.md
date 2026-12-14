@@ -5,7 +5,7 @@ The zzz collector is a lightweight analytics server that runs as a sidecar along
 - Serves the `analytics.js` tracking snippet
 - Receives page views, engagement events, and form submissions
 - Logs every incoming request (server-side analytics)
-- Stores all data in DuckDB for fast analytical queries
+- Buffers events in memory (DuckDB) and flushes them as Parquet files to S3-compatible storage
 - Exposes authenticated API endpoints for querying
 
 ## How It Works

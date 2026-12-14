@@ -8,10 +8,12 @@ zzz integrates with external services to provide a unified view of your site's p
 
 ## Search Engines
 
-- [Google Search Console](google-search-console.md) -- organic search performance, indexing status
-- [Bing Webmaster Tools](bing-webmaster.md) -- Bing search performance
+- [Google Search Console](google-search-console.md) -- organic search performance, indexing status (planned)
+- [Bing Webmaster Tools](bing-webmaster.md) -- Bing search performance (planned)
 
-## Data Combining
+## Data Combining (planned)
+
+`zzz combine` and `zzz analytics pull` are not implemented yet; the commands below show the intended workflow.
 
 The `zzz combine` command joins data from your collector analytics with webmaster data, giving you a unified view of page performance across traffic sources:
 

@@ -1,5 +1,8 @@
 # Google Search Console
 
+!!! warning "Not yet implemented"
+    The `zzz gsc` commands are placeholders in the current release and do not fetch any data yet. This page describes the planned design. zzz is not affiliated with or endorsed by Google.
+
 zzz integrates with Google Search Console (GSC) to pull organic search performance data and combine it with your self-hosted analytics.
 
 ## Setup

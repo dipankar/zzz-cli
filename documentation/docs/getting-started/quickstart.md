@@ -32,7 +32,7 @@ compaction_threshold_files = 10
 compact_interval_hours = 24
 
 [lifecycle.s3]
-bucket = "zzz-analytics"
+bucket = "your-bucket"
 region = "us-east-1"
 # endpoint = "https://account.r2.cloudflarestorage.com"  # for R2/MinIO
 ```
@@ -53,7 +53,7 @@ zzz serve --config zzz.toml
 You should see:
 
 ```
-INFO S3 storage: s3://zzz-analytics/v1/
+INFO S3 storage: s3://your-bucket/v1/
 INFO Starting zzz collector on 127.0.0.1:3001
 ```
 
@@ -73,7 +73,7 @@ zzz site add mysite \
   --domain localhost \
   --collector-url http://localhost:3001 \
   --api-key my-secret-api-key \
-  --s3-bucket zzz-analytics
+  --s3-bucket your-bucket
 ```
 
 ## 5. Generate Traffic & Sync

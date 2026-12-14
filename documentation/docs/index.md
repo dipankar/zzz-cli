@@ -1,6 +1,8 @@
 # zzz
 
-**Headless multi-site analytics CLI -- GA4 for agents**
+**Headless multi-site analytics CLI -- "GA4 for agents"**
+
+"GA4" is used only as a point of comparison: zzz is an independent project and is not affiliated with or endorsed by Google.
 
 zzz is a self-hosted analytics system built in Rust. It provides two capabilities in a single binary:
 
@@ -47,8 +49,8 @@ zzz is a self-hosted analytics system built in Rust. It provides two capabilitie
 - **Single binary** -- collector and CLI in one `zzz` executable
 - **GA4-level querying** -- dimensions, metrics, filters, funnels, real-time, raw SQL
 - **Multi-site** -- manage analytics for multiple domains from one CLI
-- **Webmaster integration** -- Google Search Console + Bing Webmaster Tools
-- **Data lifecycle** -- compact, split by time, archive to S3-compatible stores
+- **Webmaster integration** (planned) -- Google Search Console + Bing Webmaster Tools
+- **Data lifecycle** -- Parquet on S3-compatible stores with automatic compaction
 - **Agent-first** -- JSON/CSV/table output, composable commands, pipe-friendly
 - **Privacy-first** -- IP hashing (SHA-256), no cookies, session-only storage, self-hosted
 

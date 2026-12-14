@@ -19,7 +19,7 @@
 - [x] Sequential session-based funnel analysis
 - [x] ResponseEnvelope (self-describing JSON output for agents)
 - [x] GeoIP (MaxMind GeoLite2 with CDN header fallback)
-- [x] GDPR-exempt privacy (daily-rotating IP salt, no cookies)
+- [x] Privacy-minded defaults (daily-rotating IP salt, no cookies)
 - [x] Consent modes (exempt, strict, notice) with banner
 - [x] Data erasure (`zzz data erase` — GDPR right to erasure)
 - [x] Log ingestion (`zzz ingest` — nginx/Caddy/Apache)

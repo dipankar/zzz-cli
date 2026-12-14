@@ -1,6 +1,7 @@
 site_name: zzz Documentation
 site_description: Headless multi-site analytics CLI -- GA4 for agents
-repo_url: https://github.com/anthropics/zzz-cli
+repo_url: https://github.com/dipankar/zzz-cli
+repo_name: dipankar/zzz-cli
 
 theme:
   name: material

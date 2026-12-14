@@ -39,7 +39,7 @@ s3://bucket/{prefix}{site_id}/
 ```toml
 [lifecycle.s3]
 endpoint = ""                  # empty for AWS S3
-bucket = "zzz-analytics"       # bucket name (required)
+bucket = "your-bucket"       # bucket name (required)
 prefix = "v1/"                 # key prefix
 region = "us-east-1"
 ```
@@ -48,7 +48,7 @@ region = "us-east-1"
 
 ```toml
 [sites.mysite.s3]
-bucket = "zzz-analytics"
+bucket = "your-bucket"
 prefix = "v1/"
 region = "us-east-1"
 ```

@@ -1,5 +1,8 @@
 # Bing Webmaster Tools
 
+!!! warning "Not yet implemented"
+    The `zzz bing` commands are placeholders in the current release and do not fetch any data yet. This page describes the planned design. zzz is not affiliated with or endorsed by Microsoft.
+
 zzz integrates with Bing Webmaster Tools to pull Bing search performance data.
 
 ## Setup

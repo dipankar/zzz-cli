@@ -26,3 +26,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# MkDocs build output
+/documentation/site/
