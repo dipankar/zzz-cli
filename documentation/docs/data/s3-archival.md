@@ -22,10 +22,10 @@ s3://bucket/{prefix}{site_id}/
   manifest.json                               # partition index
   data/
     request_logs/
-      2026-04-06T10-15-00.parquet            # 5-min flush
-      2026-04-06T10-20-00.parquet
-      2026-04-06_compacted.parquet           # daily compaction
-      2026-04-01_2026-04-30_compacted.parquet # monthly compaction
+      request_logs_2026-04-06T10-15-00_1a2b3c4d.parquet   # 5-min flush
+      request_logs_2026-04-06T10-20-00_9f8e7d6c.parquet
+      2026-04-06_compacted_0a1b2c3d.parquet               # daily compaction
+      2026-04-01_2026-04-30_compacted_4e5f6a7b.parquet    # monthly compaction
     engagement_events/
       ...
     form_submissions/

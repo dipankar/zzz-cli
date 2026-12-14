@@ -20,7 +20,10 @@ impl Manifest {
         }
     }
 
+    /// Add a partition. Idempotent: an entry with the same key is replaced,
+    /// so retrying an upload after a failed manifest write is safe.
     pub fn add_partition(&mut self, entry: PartitionEntry) {
+        self.partitions.retain(|p| p.key != entry.key);
         self.partitions.push(entry);
         self.updated_at = Utc::now();
     }
@@ -51,4 +54,47 @@ pub struct PartitionEntry {
     pub size_bytes: u64,
     pub checksum_sha256: String,
     pub created_at: DateTime<Utc>,
+    /// For compacted files: every original flush key whose rows this file
+    /// contains. Lets `zzz sync` skip a compacted file whose sources it has
+    /// already imported.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    pub(crate) fn entry(key: &str) -> PartitionEntry {
+        PartitionEntry {
+            key: key.to_string(),
+            table: "request_logs".into(),
+            date_start: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+            date_end: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+            row_count: 1,
+            size_bytes: 1,
+            checksum_sha256: "x".into(),
+            created_at: Utc::now(),
+            sources: vec![],
+        }
+    }
+
+    #[test]
+    fn add_partition_is_idempotent() {
+        let mut m = Manifest::new("s".into());
+        m.add_partition(entry("a"));
+        m.add_partition(entry("a"));
+        m.add_partition(entry("b"));
+        assert_eq!(m.partitions.len(), 2);
+    }
+
+    #[test]
+    fn old_manifests_without_sources_still_parse() {
+        let json = r#"{"site_id":"s","version":1,"updated_at":"2026-01-01T00:00:00Z","partitions":[
+            {"key":"data/request_logs/a.parquet","table":"request_logs","date_start":"2026-01-01",
+             "date_end":"2026-01-01","row_count":1,"size_bytes":1,"checksum_sha256":"x",
+             "created_at":"2026-01-01T00:00:00Z"}]}"#;
+        let m: Manifest = serde_json::from_str(json).unwrap();
+        assert!(m.partitions[0].sources.is_empty());
+    }
 }

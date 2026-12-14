@@ -43,14 +43,17 @@ impl Compactor {
     /// Discover site_ids by listing top-level S3 prefixes that have manifests
     pub async fn discover_sites(&self) -> Result<Vec<String>> {
         // List all objects under the prefix, look for manifest.json files
-        let objects = self.s3.list_objects("", "").await?;
+        // (list_objects("", "") would list "<prefix>/" and find nothing)
+        let objects = self.s3.list_all().await?;
         let mut sites = Vec::new();
         for obj in &objects {
             // Keys look like "v1/example.com/manifest.json" — after prefix stripping
             // they look like "example.com/manifest.json"
             if obj.key.ends_with("/manifest.json") {
                 if let Some(site_id) = obj.key.strip_suffix("/manifest.json") {
-                    sites.push(site_id.to_string());
+                    if !site_id.contains('/') {
+                        sites.push(site_id.to_string());
+                    }
                 }
             }
         }
@@ -188,8 +191,8 @@ impl Compactor {
             .unwrap_or(0);
 
         // 4. Compute date range from all parts
-        let date_start = parts.iter().map(|p| p.date_start).min().unwrap();
-        let date_end = parts.iter().map(|p| p.date_end).max().unwrap();
+        let date_start = parts.iter().map(|p| p.date_start).min().unwrap_or_default();
+        let date_end = parts.iter().map(|p| p.date_end).max().unwrap_or_default();
 
         // 5. Compute checksum
         let data = std::fs::read(&compacted_path)?;
@@ -197,30 +200,35 @@ impl Compactor {
         hasher.update(&data);
         let checksum: String = hasher.finalize().iter().map(|b| format!("{:02x}", b)).collect();
 
-        // 6. Generate compacted key name
+        // 6. Generate a unique compacted key. A fixed name such as
+        // "<date>_compacted.parquet" collided when the same day was compacted
+        // twice: the new file was uploaded over the old one and then deleted
+        // as one of the "old" inputs.
+        let suffix = &uuid::Uuid::new_v4().simple().to_string()[..8];
         let compacted_key = if date_start == date_end {
-            format!("data/{}/{}_compacted.parquet", table, date_start)
+            format!("data/{}/{}_compacted_{}.parquet", table, date_start, suffix)
         } else {
-            format!(
-                "data/{}/{}_{}_compacted.parquet",
-                table, date_start, date_end
-            )
+            format!("data/{}/{}_{}_compacted_{}.parquet", table, date_start, date_end, suffix)
         };
 
+        // Every original flush file now contained in the compacted one.
+        let mut sources: Vec<String> = Vec::new();
+        for p in parts {
+            if p.sources.is_empty() {
+                sources.push(p.key.clone());
+            } else {
+                sources.extend(p.sources.iter().cloned());
+            }
+        }
+
         // 7. Upload compacted file
-        self.s3
-            .upload_file(site_id, &compacted_key, &compacted_path)
-            .await?;
+        self.s3.upload_file(site_id, &compacted_key, &compacted_path).await?;
 
-        // 8. Delete old files from S3
+        // 8. Swap the entries in the manifest (under the manifest lock) BEFORE
+        // deleting the old objects, so the manifest never points at deleted
+        // files. If this fails the compacted upload is just an orphan.
         let old_keys: Vec<&str> = parts.iter().map(|p| p.key.as_str()).collect();
-        self.s3.delete_objects(site_id, &old_keys).await?;
-
-        // 9. Update manifest atomically
-        let manifest_mgr = ManifestManager::new(&self.s3);
-        let mut manifest = manifest_mgr.load(site_id).await?;
-        manifest.remove_partitions(&old_keys);
-        manifest.add_partition(PartitionEntry {
+        let entry = PartitionEntry {
             key: compacted_key.clone(),
             table: table.to_string(),
             date_start,
@@ -229,8 +237,21 @@ impl Compactor {
             size_bytes: size,
             checksum_sha256: checksum,
             created_at: Utc::now(),
-        });
-        manifest_mgr.save(&manifest).await?;
+            sources,
+        };
+        ManifestManager::new(&self.s3)
+            .update(site_id, |m| {
+                m.remove_partitions(&old_keys);
+                m.add_partition(entry);
+            })
+            .await?;
+
+        // 9. Delete old files (best effort; leftovers are unreferenced)
+        for key in &old_keys {
+            if let Err(e) = self.s3.delete_object(site_id, key).await {
+                tracing::warn!("Could not delete compacted input {}: {}", key, e);
+            }
+        }
 
         tracing::info!(
             "Compacted {} files → {} ({} rows, {} bytes)",

@@ -1,4 +1,6 @@
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -44,7 +46,7 @@ pub async fn run(config_path: PathBuf) -> Result<()> {
     let buf_flush = buffer.clone();
     let flush_interval = config.lifecycle.flush_interval_secs;
     let flush_max = config.lifecycle.flush_max_rows;
-    tokio::spawn(async move {
+    let flush_task = tokio::spawn(async move {
         scheduler::run_flush_loop(buf_flush, flush_interval, flush_max).await;
     });
 
@@ -55,7 +57,7 @@ pub async fn run(config_path: PathBuf) -> Result<()> {
         config.lifecycle.compaction_threshold_files,
     ));
     let compact_hours = config.lifecycle.compact_interval_hours;
-    tokio::spawn(async move {
+    let compact_task = tokio::spawn(async move {
         scheduler::run_compaction_loop(compactor, compact_hours).await;
     });
 
@@ -73,7 +75,48 @@ pub async fn run(config_path: PathBuf) -> Result<()> {
 
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     tracing::info!("Collector listening on http://{}", addr);
-    axum::serve(listener, app).await?;
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
+
+    // Server has stopped accepting requests and drained in-flight ones.
+    // Stop the background loops (safe: spooled files survive cancellation)
+    // and flush whatever is still in memory.
+    flush_task.abort();
+    compact_task.abort();
+    scheduler::final_flush(&buffer, SHUTDOWN_FLUSH_TIMEOUT).await;
+    tracing::info!("Collector stopped");
 
     Ok(())
+}
+
+const SHUTDOWN_FLUSH_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Resolves on Ctrl-C (SIGINT) or SIGTERM.
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        if let Err(e) = tokio::signal::ctrl_c().await {
+            tracing::error!("Failed to listen for Ctrl-C: {}", e);
+            std::future::pending::<()>().await;
+        }
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut s) => {
+                s.recv().await;
+            }
+            Err(e) => {
+                tracing::error!("Failed to listen for SIGTERM: {}", e);
+                std::future::pending::<()>().await;
+            }
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => tracing::info!("Received Ctrl-C, shutting down"),
+        _ = terminate => tracing::info!("Received SIGTERM, shutting down"),
+    }
 }
