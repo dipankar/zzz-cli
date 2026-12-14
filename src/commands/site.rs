@@ -103,12 +103,16 @@ pub async fn status(alias: Option<&str>, format: OutputFormat) -> Result<()> {
     let target_alias = alias
         .map(|s| s.to_string())
         .or(config.settings.default_site.clone())
-        .ok_or_else(|| crate::error::ZzzError::Usage("No site specified and no default site set (use --site or `zzz site switch`)".into()))?;
+        .ok_or_else(|| {
+            crate::error::ZzzError::Usage(
+                "No site specified and no default site set (use --site or `zzz site switch`)"
+                    .into(),
+            )
+        })?;
 
-    let site = config
-        .sites
-        .get(&target_alias)
-        .ok_or_else(|| crate::error::ZzzError::NotFound(format!("Site '{}' not found", target_alias)))?;
+    let site = config.sites.get(&target_alias).ok_or_else(|| {
+        crate::error::ZzzError::NotFound(format!("Site '{}' not found", target_alias))
+    })?;
 
     let client = crate::client::collector::CollectorClient::new(site);
     match client.health().await {

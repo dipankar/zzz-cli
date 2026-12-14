@@ -62,11 +62,15 @@ impl AnalyticsDb {
             .unwrap_or(0);
 
         let event_count: i64 = conn
-            .query_row("SELECT COUNT(*) FROM engagement_events", [], |row| row.get(0))
+            .query_row("SELECT COUNT(*) FROM engagement_events", [], |row| {
+                row.get(0)
+            })
             .unwrap_or(0);
 
         let form_count: i64 = conn
-            .query_row("SELECT COUNT(*) FROM form_submissions", [], |row| row.get(0))
+            .query_row("SELECT COUNT(*) FROM form_submissions", [], |row| {
+                row.get(0)
+            })
             .unwrap_or(0);
 
         let session_count: i64 = conn
@@ -93,9 +97,8 @@ impl AnalyticsDb {
     /// List distinct site_ids
     pub fn list_sites(&self) -> Result<Vec<String>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
-            "SELECT DISTINCT site_id FROM request_logs ORDER BY site_id",
-        )?;
+        let mut stmt =
+            conn.prepare("SELECT DISTINCT site_id FROM request_logs ORDER BY site_id")?;
         let sites: Vec<String> = stmt
             .query_map([], |row| row.get(0))?
             .filter_map(|r| r.ok())
@@ -104,9 +107,9 @@ impl AnalyticsDb {
     }
 
     fn lock_conn(&self) -> Result<std::sync::MutexGuard<'_, Connection>> {
-        self.conn.lock().map_err(|e| {
-            ZzzError::Database(duckdb::Error::InvalidParameterName(e.to_string()))
-        })
+        self.conn
+            .lock()
+            .map_err(|e| ZzzError::Database(duckdb::Error::InvalidParameterName(e.to_string())))
     }
 }
 

@@ -17,7 +17,10 @@ pub fn create_app(state: AppState) -> Router {
 
     // Public ingestion endpoints (bounded body size; optionally behind an API key)
     let mut ingest = Router::new()
-        .route("/api/analytics/pageview", post(routes::ingest::record_pageview))
+        .route(
+            "/api/analytics/pageview",
+            post(routes::ingest::record_pageview),
+        )
         .route("/api/analytics/event", post(routes::ingest::record_event))
         .route("/api/forms/{form_id}", post(routes::ingest::submit_form))
         .layer(DefaultBodyLimit::max(MAX_INGEST_BODY_BYTES));
@@ -48,7 +51,10 @@ pub fn create_app(state: AppState) -> Router {
 fn authenticated_routes(state: AppState) -> Router<AppState> {
     Router::new()
         // Analytics queries
-        .route("/analytics/overview", get(routes::query::analytics_overview))
+        .route(
+            "/analytics/overview",
+            get(routes::query::analytics_overview),
+        )
         .route("/analytics/query", post(routes::query::analytics_query))
         .route("/analytics/sql", post(routes::query::analytics_sql))
         .route("/analytics/realtime", get(routes::realtime::realtime))
@@ -57,7 +63,10 @@ fn authenticated_routes(state: AppState) -> Router<AppState> {
         .route("/forms/{form_id}", get(routes::query::get_form_submissions))
         // Insights
         .route("/insights/top-content", get(routes::insights::top_content))
-        .route("/insights/crawl-health", get(routes::insights::crawl_health))
+        .route(
+            "/insights/crawl-health",
+            get(routes::insights::crawl_health),
+        )
         // Schema introspection
         .route("/schema/dimensions", get(routes::schema::dimensions))
         .route("/schema/metrics", get(routes::schema::metrics))

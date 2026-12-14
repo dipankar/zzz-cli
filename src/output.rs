@@ -22,7 +22,10 @@ pub fn render<T: Serialize>(data: &T, format: OutputFormat) -> anyhow::Result<()
 }
 
 /// Render a ResponseEnvelope. JSON renders the full envelope; table/CSV render only the data.
-pub fn render_envelope<T: Serialize>(envelope: &ResponseEnvelope<T>, format: OutputFormat) -> anyhow::Result<()> {
+pub fn render_envelope<T: Serialize>(
+    envelope: &ResponseEnvelope<T>,
+    format: OutputFormat,
+) -> anyhow::Result<()> {
     match format {
         OutputFormat::Json => {
             println!("{}", serde_json::to_string_pretty(envelope)?);
@@ -126,7 +129,10 @@ fn render_table(value: &serde_json::Value) {
             println!("{table}");
         }
         _ => {
-            println!("{}", serde_json::to_string_pretty(value).unwrap_or_default());
+            println!(
+                "{}",
+                serde_json::to_string_pretty(value).unwrap_or_default()
+            );
         }
     }
 }

@@ -36,7 +36,10 @@ impl CollectorClient {
 
     /// Get analytics overview
     pub async fn overview(&self, range: &str, site_id: Option<&str>) -> Result<serde_json::Value> {
-        let mut url = format!("{}/api/v1/analytics/overview?range={}", self.base_url, range);
+        let mut url = format!(
+            "{}/api/v1/analytics/overview?range={}",
+            self.base_url, range
+        );
         if let Some(sid) = site_id {
             url.push_str(&format!("&site_id={}", sid));
         }

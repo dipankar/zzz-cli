@@ -15,8 +15,16 @@ pub async fn status(site: Option<&str>, format: OutputFormat) -> Result<()> {
     let alias = site
         .map(|s| s.to_string())
         .or(config.settings.default_site.clone())
-        .ok_or_else(|| crate::error::ZzzError::Usage("No site specified and no default site set (use --site or `zzz site switch`)".into()))?;
-    let site_config = config.sites.get(&alias).ok_or_else(|| crate::error::ZzzError::NotFound(format!("Site '{}' not found", alias)))?;
+        .ok_or_else(|| {
+            crate::error::ZzzError::Usage(
+                "No site specified and no default site set (use --site or `zzz site switch`)"
+                    .into(),
+            )
+        })?;
+    let site_config = config
+        .sites
+        .get(&alias)
+        .ok_or_else(|| crate::error::ZzzError::NotFound(format!("Site '{}' not found", alias)))?;
     let client = CollectorClient::new(site_config);
     let data = client.data_status(Some(&site_config.domain)).await?;
     output::render(&data, format)?;
@@ -29,10 +37,21 @@ pub async fn compact(site: Option<&str>, format: OutputFormat) -> Result<()> {
     let alias = site
         .map(|s| s.to_string())
         .or(config.settings.default_site.clone())
-        .ok_or_else(|| crate::error::ZzzError::Usage("No site specified and no default site set (use --site or `zzz site switch`)".into()))?;
-    let site_config = config.sites.get(&alias).ok_or_else(|| crate::error::ZzzError::NotFound(format!("Site '{}' not found", alias)))?;
+        .ok_or_else(|| {
+            crate::error::ZzzError::Usage(
+                "No site specified and no default site set (use --site or `zzz site switch`)"
+                    .into(),
+            )
+        })?;
+    let site_config = config
+        .sites
+        .get(&alias)
+        .ok_or_else(|| crate::error::ZzzError::NotFound(format!("Site '{}' not found", alias)))?;
 
-    let site_id = site_config.site_id.as_deref().unwrap_or(&site_config.domain);
+    let site_id = site_config
+        .site_id
+        .as_deref()
+        .unwrap_or(&site_config.domain);
     eprintln!("Compacting S3 data for site '{}'...", site_id);
 
     let s3 = Arc::new(S3Store::new(&site_config.s3).await?);
@@ -79,7 +98,9 @@ pub async fn erase(
     format: OutputFormat,
 ) -> Result<()> {
     if ip_hash.is_none() && session_id.is_none() {
-        return Err(crate::error::ZzzError::Usage("Must specify --ip-hash or --session-id".into()).into());
+        return Err(
+            crate::error::ZzzError::Usage("Must specify --ip-hash or --session-id".into()).into(),
+        );
     }
 
     if !confirm {
@@ -99,7 +120,12 @@ pub async fn erase(
     let alias = site
         .map(|s| s.to_string())
         .or(config.settings.default_site.clone())
-        .ok_or_else(|| crate::error::ZzzError::Usage("No site specified and no default site set (use --site or `zzz site switch`)".into()))?;
+        .ok_or_else(|| {
+            crate::error::ZzzError::Usage(
+                "No site specified and no default site set (use --site or `zzz site switch`)"
+                    .into(),
+            )
+        })?;
     let site_config = config
         .sites
         .get(&alias)

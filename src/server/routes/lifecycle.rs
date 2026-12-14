@@ -1,7 +1,7 @@
 use axum::{
+    Json,
     extract::{Query, State},
     http::StatusCode,
-    Json,
 };
 use duckdb::params;
 use serde::Deserialize;
@@ -66,22 +66,42 @@ pub async fn erase_data(
 
     if let Some(ref ip_hash) = req.ip_hash {
         deleted += conn
-            .execute("DELETE FROM request_logs WHERE ip_hash = ?", params![ip_hash])
+            .execute(
+                "DELETE FROM request_logs WHERE ip_hash = ?",
+                params![ip_hash],
+            )
             .unwrap_or(0) as i64;
         deleted += conn
-            .execute("DELETE FROM form_submissions WHERE ip_hash = ?", params![ip_hash])
+            .execute(
+                "DELETE FROM form_submissions WHERE ip_hash = ?",
+                params![ip_hash],
+            )
             .unwrap_or(0) as i64;
-        tracing::info!("GDPR erasure: ip_hash={} rows_deleted={}", &ip_hash[..8.min(ip_hash.len())], deleted);
+        tracing::info!(
+            "GDPR erasure: ip_hash={} rows_deleted={}",
+            &ip_hash[..8.min(ip_hash.len())],
+            deleted
+        );
     }
 
     if let Some(ref session_id) = req.session_id {
         deleted += conn
-            .execute("DELETE FROM engagement_events WHERE session_id = ?", params![session_id])
+            .execute(
+                "DELETE FROM engagement_events WHERE session_id = ?",
+                params![session_id],
+            )
             .unwrap_or(0) as i64;
         deleted += conn
-            .execute("DELETE FROM form_submissions WHERE session_id = ?", params![session_id])
+            .execute(
+                "DELETE FROM form_submissions WHERE session_id = ?",
+                params![session_id],
+            )
             .unwrap_or(0) as i64;
-        tracing::info!("GDPR erasure: session_id={} rows_deleted={}", session_id, deleted);
+        tracing::info!(
+            "GDPR erasure: session_id={} rows_deleted={}",
+            session_id,
+            deleted
+        );
     }
 
     Ok(Json(serde_json::json!({

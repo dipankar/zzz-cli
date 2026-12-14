@@ -1,6 +1,6 @@
 use axum::{
     extract::{Query, State},
-    http::{header, StatusCode},
+    http::{StatusCode, header},
     response::IntoResponse,
 };
 use serde::Deserialize;
@@ -26,10 +26,7 @@ pub async fn serve_analytics_js(
         .unwrap_or_else(|| state.config.consent.mode.clone());
 
     // Inject the server's consent mode as the default
-    let script = ANALYTICS_JS.replace(
-        "|| 'exempt'",
-        &format!("|| '{}'", mode),
-    );
+    let script = ANALYTICS_JS.replace("|| 'exempt'", &format!("|| '{}'", mode));
 
     (
         StatusCode::OK,

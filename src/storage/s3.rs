@@ -53,9 +53,11 @@ where
             ZzzError::NotFound(format!("{what}: {}", code.as_deref().unwrap_or("404")))
         }
         (_, Some(401 | 403), _)
-        | (_, _, Some("AccessDenied" | "InvalidAccessKeyId" | "SignatureDoesNotMatch" | "ExpiredToken")) => {
-            ZzzError::Auth(format!("{what}: {detail}"))
-        }
+        | (
+            _,
+            _,
+            Some("AccessDenied" | "InvalidAccessKeyId" | "SignatureDoesNotMatch" | "ExpiredToken"),
+        ) => ZzzError::Auth(format!("{what}: {detail}")),
         (_, Some(429), _) | (_, _, Some("SlowDown" | "Throttling" | "ThrottlingException")) => {
             ZzzError::RateLimited(format!("{what}: {detail}"))
         }
@@ -95,7 +97,9 @@ impl S3Store {
 
         // Custom endpoint for R2/MinIO/DO Spaces
         if !config.endpoint.is_empty() {
-            builder = builder.endpoint_url(&config.endpoint).force_path_style(true);
+            builder = builder
+                .endpoint_url(&config.endpoint)
+                .force_path_style(true);
         }
 
         // Inline credentials override the default chain
@@ -203,17 +207,25 @@ impl S3Store {
 
     /// List objects for one site, with keys relative to the site prefix.
     pub async fn list_objects(&self, site_id: &str, key_prefix: &str) -> Result<Vec<S3ObjectInfo>> {
-        self.list_raw(self.full_key(site_id, key_prefix), self.full_key(site_id, ""))
-            .await
+        self.list_raw(
+            self.full_key(site_id, key_prefix),
+            self.full_key(site_id, ""),
+        )
+        .await
     }
 
     /// List every object under the store prefix, with keys relative to it
     /// (e.g. "example.com/manifest.json").
     pub async fn list_all(&self) -> Result<Vec<S3ObjectInfo>> {
-        self.list_raw(self.prefix.clone(), self.prefix.clone()).await
+        self.list_raw(self.prefix.clone(), self.prefix.clone())
+            .await
     }
 
-    async fn list_raw(&self, full_prefix: String, site_prefix: String) -> Result<Vec<S3ObjectInfo>> {
+    async fn list_raw(
+        &self,
+        full_prefix: String,
+        site_prefix: String,
+    ) -> Result<Vec<S3ObjectInfo>> {
         let mut results = Vec::new();
         let mut continuation_token: Option<String> = None;
 

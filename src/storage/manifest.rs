@@ -27,7 +27,9 @@ impl<'a> ManifestManager<'a> {
     pub async fn save(&self, manifest: &Manifest) -> Result<()> {
         let data = serde_json::to_vec_pretty(manifest)
             .map_err(|e| ZzzError::S3(format!("Failed to serialize manifest: {}", e)))?;
-        self.s3.put_object(&manifest.site_id, "manifest.json", data).await
+        self.s3
+            .put_object(&manifest.site_id, "manifest.json", data)
+            .await
     }
 
     /// Load, modify and save the manifest while holding the store's manifest

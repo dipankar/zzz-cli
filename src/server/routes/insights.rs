@@ -1,7 +1,7 @@
 use axum::{
+    Json,
     extract::{Query, State},
     http::StatusCode,
-    Json,
 };
 use serde::Deserialize;
 
@@ -60,8 +60,12 @@ pub async fn top_content(
         ORDER BY p.views DESC
         LIMIT {}
         "#,
-        site_filter(site_id), start, end,
-        site_filter(site_id), start, end,
+        site_filter(site_id),
+        start,
+        end,
+        site_filter(site_id),
+        start,
+        end,
         params.limit
     );
 
@@ -121,8 +125,12 @@ pub async fn crawl_health(
         ORDER BY crawl_count DESC NULLS LAST
         LIMIT {}
         "#,
-        site_filter(site_id), start, end,
-        site_filter(site_id), start, end,
+        site_filter(site_id),
+        start,
+        end,
+        site_filter(site_id),
+        start,
+        end,
         params.limit
     );
 
@@ -149,8 +157,14 @@ fn site_filter(site_id: &str) -> String {
 }
 
 fn parse_range(range: &str) -> (String, String) {
-    let days = range.strip_suffix('d').and_then(|n| n.parse::<i64>().ok()).unwrap_or(30);
+    let days = range
+        .strip_suffix('d')
+        .and_then(|n| n.parse::<i64>().ok())
+        .unwrap_or(30);
     let end = chrono::Utc::now();
     let start = end - chrono::Duration::days(days);
-    (start.format("%Y-%m-%d").to_string(), end.format("%Y-%m-%d").to_string())
+    (
+        start.format("%Y-%m-%d").to_string(),
+        end.format("%Y-%m-%d").to_string(),
+    )
 }

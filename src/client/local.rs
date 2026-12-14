@@ -19,10 +19,7 @@ impl LocalAnalyticsClient {
             .join("analytics.duckdb");
 
         if !db_path.exists() {
-            anyhow::bail!(
-                "No local data for site '{}'. Run `zzz sync` first.",
-                alias
-            );
+            anyhow::bail!("No local data for site '{}'. Run `zzz sync` first.", alias);
         }
 
         let db = AnalyticsDb::open(&db_path)?;

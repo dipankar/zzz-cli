@@ -1,4 +1,4 @@
-use axum::{extract::State, Json};
+use axum::{Json, extract::State};
 
 use crate::server::state::AppState;
 
@@ -21,8 +21,12 @@ pub async fn realtime(State(state): State<AppState>) -> Json<serde_json::Value> 
         Ok(rows) if !rows.is_empty() => {
             let row = &rows[0];
             (
-                row.get("active_users").and_then(|v| v.as_i64()).unwrap_or(0),
-                row.get("active_pages").and_then(|v| v.as_i64()).unwrap_or(0),
+                row.get("active_users")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0),
+                row.get("active_pages")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0),
             )
         }
         _ => (0, 0),

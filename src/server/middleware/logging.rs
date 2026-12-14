@@ -14,11 +14,7 @@ use crate::server::state::AppState;
 use crate::server::validate::{MAX_HEADER_VALUE_LEN, site_id_from_header, truncate};
 
 /// Middleware that logs every request to DuckDB
-pub async fn log_request(
-    State(state): State<AppState>,
-    request: Request,
-    next: Next,
-) -> Response {
+pub async fn log_request(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let start = Instant::now();
 
     // Extract request info before passing to handler

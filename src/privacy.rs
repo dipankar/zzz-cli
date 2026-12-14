@@ -32,7 +32,10 @@ impl IpHasher {
     /// (no `ip_salt` configured).
     pub fn from_config(consent: &ConsentConfig) -> (Self, bool) {
         match consent.ip_salt.as_deref().filter(|s| !s.is_empty()) {
-            Some(secret) => (Self::new(secret.as_bytes().to_vec(), consent.daily_salt), false),
+            Some(secret) => (
+                Self::new(secret.as_bytes().to_vec(), consent.daily_salt),
+                false,
+            ),
             None => (Self::new(random_key(), consent.daily_salt), true),
         }
     }
@@ -83,7 +86,10 @@ mod tests {
         let h = IpHasher::new(b"secret".to_vec(), false);
         let mut plain = Sha256::new();
         plain.update(b"203.0.113.42");
-        assert_ne!(h.hash_on("203.0.113.42", d("2026-01-01")), format!("{:x}", plain.finalize()));
+        assert_ne!(
+            h.hash_on("203.0.113.42", d("2026-01-01")),
+            format!("{:x}", plain.finalize())
+        );
     }
 
     #[test]

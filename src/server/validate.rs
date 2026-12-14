@@ -22,16 +22,14 @@ pub fn is_valid_site_id(s: &str) -> bool {
         && s.len() <= MAX_SITE_ID_LEN
         && s != "."
         && s != ".."
-        && s
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b':' | b'[' | b']'))
+        && s.bytes().all(|b| {
+            b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b':' | b'[' | b']')
+        })
 }
 
 /// Session IDs are opaque tokens (analytics.js uses UUIDs).
 pub fn is_valid_session_id(s: &str) -> bool {
-    !s.is_empty()
-        && s.len() <= MAX_SESSION_ID_LEN
-        && s.bytes().all(|b| b.is_ascii_graphic())
+    !s.is_empty() && s.len() <= MAX_SESSION_ID_LEN && s.bytes().all(|b| b.is_ascii_graphic())
 }
 
 /// Page paths must be non-empty, bounded and free of control characters.
@@ -43,7 +41,8 @@ pub fn is_valid_page_path(s: &str) -> bool {
 pub fn is_valid_form_id(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= MAX_FORM_ID_LEN
-        && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
 }
 
 /// Truncate free-text values (user agent, referrer) to a sane bound on a
@@ -67,7 +66,11 @@ pub fn site_id_from_header(value: &str) -> Option<String> {
         .and_then(|u| u.host_str().map(|h| h.to_string()))
         .unwrap_or_else(|| value.to_string());
     let host = host.to_ascii_lowercase();
-    if is_valid_site_id(&host) { Some(host) } else { None }
+    if is_valid_site_id(&host) {
+        Some(host)
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -76,10 +79,27 @@ mod tests {
 
     #[test]
     fn site_ids() {
-        for ok in ["example.com", "blog.example.co.uk", "localhost", "localhost:3001", "[::1]", "my_site-1"] {
+        for ok in [
+            "example.com",
+            "blog.example.co.uk",
+            "localhost",
+            "localhost:3001",
+            "[::1]",
+            "my_site-1",
+        ] {
             assert!(is_valid_site_id(ok), "{ok}");
         }
-        for bad in ["", ".", "..", "a/b", "../x", "victim.com/data", "a b", "a\nb", &"x".repeat(254)] {
+        for bad in [
+            "",
+            ".",
+            "..",
+            "a/b",
+            "../x",
+            "victim.com/data",
+            "a b",
+            "a\nb",
+            &"x".repeat(254),
+        ] {
             assert!(!is_valid_site_id(bad), "{bad:?}");
         }
     }
@@ -115,8 +135,14 @@ mod tests {
 
     #[test]
     fn site_id_from_headers() {
-        assert_eq!(site_id_from_header("https://Example.com").as_deref(), Some("example.com"));
-        assert_eq!(site_id_from_header("localhost:3001").as_deref(), Some("localhost:3001"));
+        assert_eq!(
+            site_id_from_header("https://Example.com").as_deref(),
+            Some("example.com")
+        );
+        assert_eq!(
+            site_id_from_header("localhost:3001").as_deref(),
+            Some("localhost:3001")
+        );
         assert_eq!(site_id_from_header("evil.com/../../x"), None);
     }
 }

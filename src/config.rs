@@ -262,11 +262,14 @@ fn default_daily_salt() -> bool {
 /// Load collector config from a TOML file
 pub fn load_collector_config(path: &Path) -> crate::error::Result<CollectorConfig> {
     let content = std::fs::read_to_string(path).map_err(|e| {
-        crate::error::ZzzError::Config(format!("Failed to read config file {}: {}", path.display(), e))
+        crate::error::ZzzError::Config(format!(
+            "Failed to read config file {}: {}",
+            path.display(),
+            e
+        ))
     })?;
-    let config: CollectorConfig = toml::from_str(&content).map_err(|e| {
-        crate::error::ZzzError::Config(format!("Failed to parse config: {}", e))
-    })?;
+    let config: CollectorConfig = toml::from_str(&content)
+        .map_err(|e| crate::error::ZzzError::Config(format!("Failed to parse config: {}", e)))?;
     Ok(config)
 }
 
@@ -283,9 +286,8 @@ pub fn load_cli_config() -> crate::error::Result<CliConfig> {
     if !config_path.exists() {
         return Ok(CliConfig::default());
     }
-    let content = std::fs::read_to_string(&config_path).map_err(|e| {
-        crate::error::ZzzError::Config(format!("Failed to read CLI config: {}", e))
-    })?;
+    let content = std::fs::read_to_string(&config_path)
+        .map_err(|e| crate::error::ZzzError::Config(format!("Failed to read CLI config: {}", e)))?;
     let config: CliConfig = toml::from_str(&content).map_err(|e| {
         crate::error::ZzzError::Config(format!("Failed to parse CLI config: {}", e))
     })?;
@@ -341,7 +343,10 @@ mod tests {
         std::fs::write(&p, "old").unwrap();
         write_private(&p, b"new").unwrap();
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "new");
-        assert_eq!(std::fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            std::fs::metadata(&p).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
     }
 
     #[test]

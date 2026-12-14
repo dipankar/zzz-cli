@@ -19,7 +19,9 @@ use uuid::Uuid;
 
 use crate::models::analytics::{EngagementEvent, EngagementType, FormSubmission};
 use crate::server::state::AppState;
-use crate::server::validate::{self, MAX_EVENT_DATA_BYTES, MAX_FORM_DATA_BYTES, MAX_HEADER_VALUE_LEN};
+use crate::server::validate::{
+    self, MAX_EVENT_DATA_BYTES, MAX_FORM_DATA_BYTES, MAX_HEADER_VALUE_LEN,
+};
 
 #[derive(Debug, Deserialize)]
 pub struct PageViewRequest {
@@ -82,7 +84,9 @@ fn site_id_or_default(site_id: Option<String>) -> Result<String, BadRequest> {
             if validate::is_valid_site_id(&s) {
                 Ok(s)
             } else {
-                Err(bad("invalid site_id (allowed: letters, digits, . - _ : [ ], max 253 chars)"))
+                Err(bad(
+                    "invalid site_id (allowed: letters, digits, . - _ : [ ], max 253 chars)",
+                ))
             }
         }
     }
@@ -93,7 +97,9 @@ fn check_session_and_path(session_id: &str, page_path: &str) -> Result<(), BadRe
         return Err(bad("invalid session_id (1-128 visible ASCII chars)"));
     }
     if !validate::is_valid_page_path(page_path) {
-        return Err(bad("invalid page_path (1-2048 chars, no control characters)"));
+        return Err(bad(
+            "invalid page_path (1-2048 chars, no control characters)",
+        ));
     }
     Ok(())
 }
@@ -149,7 +155,10 @@ pub async fn record_pageview(State(state): State<AppState>, body: Bytes) -> Resp
         }),
         timestamp: chrono::Utc::now(),
     };
-    stored(state.analytics_db.repository().record_event(&event), "pageview")
+    stored(
+        state.analytics_db.repository().record_event(&event),
+        "pageview",
+    )
 }
 
 /// Record an engagement event
@@ -185,7 +194,10 @@ pub async fn record_event(State(state): State<AppState>, body: Bytes) -> Respons
         event_data: req.event_data,
         timestamp: chrono::Utc::now(),
     };
-    stored(state.analytics_db.repository().record_event(&event), "event")
+    stored(
+        state.analytics_db.repository().record_event(&event),
+        "event",
+    )
 }
 
 /// Submit a form
@@ -232,7 +244,10 @@ pub async fn submit_form(
         ip_hash: None,
         timestamp: chrono::Utc::now(),
     };
-    stored(state.analytics_db.repository().record_form(&submission), "form submission")
+    stored(
+        state.analytics_db.repository().record_form(&submission),
+        "form submission",
+    )
 }
 
 #[cfg(test)]
@@ -274,7 +289,11 @@ mod tests {
     async fn sendbeacon_text_plain_body_is_accepted() {
         let (app, state) = app_with(CollectorConfig::default());
         let resp = app
-            .oneshot(post("/api/analytics/pageview", "text/plain;charset=UTF-8", PAGEVIEW))
+            .oneshot(post(
+                "/api/analytics/pageview",
+                "text/plain;charset=UTF-8",
+                PAGEVIEW,
+            ))
             .await
             .unwrap();
         assert_eq!(resp.status(), StatusCode::OK);
@@ -312,7 +331,11 @@ mod tests {
             .unwrap();
         assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
         let resp = app
-            .oneshot(post("/api/analytics/event", "application/json", "{not json"))
+            .oneshot(post(
+                "/api/analytics/event",
+                "application/json",
+                "{not json",
+            ))
             .await
             .unwrap();
         assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
@@ -338,12 +361,20 @@ mod tests {
         let (app, state) = app_with(CollectorConfig::default());
         let resp = app
             .clone()
-            .oneshot(post("/api/forms/contact", "application/json", r#"{"form_data":{"name":"x"}}"#))
+            .oneshot(post(
+                "/api/forms/contact",
+                "application/json",
+                r#"{"form_data":{"name":"x"}}"#,
+            ))
             .await
             .unwrap();
         assert_eq!(resp.status(), StatusCode::OK);
         let resp = app
-            .oneshot(post("/api/forms/contact", "application/json", r#"{"form_data":"x"}"#))
+            .oneshot(post(
+                "/api/forms/contact",
+                "application/json",
+                r#"{"form_data":"x"}"#,
+            ))
             .await
             .unwrap();
         assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
@@ -358,12 +389,17 @@ mod tests {
         let (app, _) = app_with(config);
         let resp = app
             .clone()
-            .oneshot(post("/api/analytics/pageview", "application/json", PAGEVIEW))
+            .oneshot(post(
+                "/api/analytics/pageview",
+                "application/json",
+                PAGEVIEW,
+            ))
             .await
             .unwrap();
         assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
         let mut req = post("/api/analytics/pageview", "application/json", PAGEVIEW);
-        req.headers_mut().insert("authorization", "Bearer k1".parse().unwrap());
+        req.headers_mut()
+            .insert("authorization", "Bearer k1".parse().unwrap());
         assert_eq!(app.oneshot(req).await.unwrap().status(), StatusCode::OK);
     }
 
@@ -371,13 +407,17 @@ mod tests {
     async fn request_log_stores_hash_not_raw_ip() {
         let (app, state) = app_with(CollectorConfig::default());
         let mut req = post("/api/analytics/pageview", "application/json", PAGEVIEW);
-        req.headers_mut().insert("x-forwarded-for", "203.0.113.42".parse().unwrap());
-        req.headers_mut().insert("host", "evil/../x".parse().unwrap());
+        req.headers_mut()
+            .insert("x-forwarded-for", "203.0.113.42".parse().unwrap());
+        req.headers_mut()
+            .insert("host", "evil/../x".parse().unwrap());
         app.oneshot(req).await.unwrap();
         let conn = state.analytics_db.connection();
         let conn = conn.lock().unwrap();
         let (hash, site): (String, String) = conn
-            .query_row("SELECT ip_hash, site_id FROM request_logs", [], |r| Ok((r.get(0)?, r.get(1)?)))
+            .query_row("SELECT ip_hash, site_id FROM request_logs", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
             .unwrap();
         assert_eq!(hash.len(), 64);
         assert!(!hash.contains("203.0.113.42"));

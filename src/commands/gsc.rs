@@ -18,7 +18,12 @@ pub async fn pages(_site: Option<&str>, _range: &str, _format: OutputFormat) -> 
 }
 
 /// GSC top queries
-pub async fn queries(_site: Option<&str>, _range: &str, _limit: usize, _format: OutputFormat) -> Result<()> {
+pub async fn queries(
+    _site: Option<&str>,
+    _range: &str,
+    _limit: usize,
+    _format: OutputFormat,
+) -> Result<()> {
     crate::commands::not_implemented("GSC queries")
 }
 

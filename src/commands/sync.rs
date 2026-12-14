@@ -14,7 +14,12 @@ use crate::output;
 use crate::storage::manifest::ManifestManager;
 use crate::storage::s3::S3Store;
 
-const TABLES: &[&str] = &["request_logs", "engagement_events", "form_submissions", "sessions"];
+const TABLES: &[&str] = &[
+    "request_logs",
+    "engagement_events",
+    "form_submissions",
+    "sessions",
+];
 
 #[derive(Debug, Serialize)]
 pub struct SyncSummary {
@@ -100,7 +105,9 @@ pub async fn run(site_alias: Option<&str>, format: OutputFormat, force: bool) ->
 
     if force {
         let conn = db.connection();
-        let conn = conn.lock().map_err(|e| anyhow::anyhow!("Lock error: {}", e))?;
+        let conn = conn
+            .lock()
+            .map_err(|e| anyhow::anyhow!("Lock error: {}", e))?;
         for table in &["request_logs", "engagement_events", "form_submissions"] {
             conn.execute_batch(&format!("DELETE FROM {}", table))?;
         }
@@ -162,7 +169,9 @@ pub async fn run(site_alias: Option<&str>, format: OutputFormat, force: bool) ->
         // Import (idempotent: rows already present are ignored by id)
         let inserted = {
             let conn = db.connection();
-            let conn = conn.lock().map_err(|e| anyhow::anyhow!("Lock error: {}", e))?;
+            let conn = conn
+                .lock()
+                .map_err(|e| anyhow::anyhow!("Lock error: {}", e))?;
             let path = local_path.display().to_string().replace('\'', "''");
             conn.execute(
                 &format!("INSERT OR IGNORE INTO {table} SELECT * FROM read_parquet('{path}')"),
@@ -180,7 +189,10 @@ pub async fn run(site_alias: Option<&str>, format: OutputFormat, force: bool) ->
                 row_count: entry.row_count,
             },
         );
-        if sync_state.last_synced_date.is_none_or(|d| entry.date_end > d) {
+        if sync_state
+            .last_synced_date
+            .is_none_or(|d| entry.date_end > d)
+        {
             sync_state.last_synced_date = Some(entry.date_end);
         }
         // Persist progress after every partition so an interrupted sync resumes.
@@ -192,7 +204,9 @@ pub async fn run(site_alias: Option<&str>, format: OutputFormat, force: bool) ->
     // 6. Checkpoint local DB and save state
     {
         let conn = db.connection();
-        let conn = conn.lock().map_err(|e| anyhow::anyhow!("Lock error: {}", e))?;
+        let conn = conn
+            .lock()
+            .map_err(|e| anyhow::anyhow!("Lock error: {}", e))?;
         conn.execute_batch("CHECKPOINT;")?;
     }
     sync_state.last_sync_at = Some(chrono::Utc::now());
@@ -304,8 +318,11 @@ mod tests {
         )
         .unwrap();
         let p = dir.path().join("e.parquet");
-        conn.execute_batch(&format!("COPY engagement_events TO '{}' (FORMAT PARQUET)", p.display()))
-            .unwrap();
+        conn.execute_batch(&format!(
+            "COPY engagement_events TO '{}' (FORMAT PARQUET)",
+            p.display()
+        ))
+        .unwrap();
         let n = conn
             .execute(
                 &format!(

@@ -11,8 +11,11 @@ use crate::privacy::IpHasher;
 
 /// Load GeoIP from config if configured
 fn load_geoip(config: &crate::config::CollectorConfig) -> Option<GeoIpLookup> {
-    config.geoip.mmdb_path.as_ref().and_then(|path| {
-        match GeoIpLookup::open(Path::new(path)) {
+    config
+        .geoip
+        .mmdb_path
+        .as_ref()
+        .and_then(|path| match GeoIpLookup::open(Path::new(path)) {
             Ok(reader) => {
                 tracing::info!("GeoIP database loaded from {}", path);
                 Some(reader)
@@ -21,8 +24,7 @@ fn load_geoip(config: &crate::config::CollectorConfig) -> Option<GeoIpLookup> {
                 tracing::warn!("Failed to load GeoIP database: {}", e);
                 None
             }
-        }
-    })
+        })
 }
 
 /// Ingest a log file (one-shot)
@@ -123,7 +125,9 @@ pub async fn watch(
                 if trimmed.is_empty() {
                     continue;
                 }
-                if let Some(log) = parser::parse_line(trimmed, format, site_id, geoip.as_ref(), &hasher) {
+                if let Some(log) =
+                    parser::parse_line(trimmed, format, site_id, geoip.as_ref(), &hasher)
+                {
                     if let Err(e) = repo.record_request(&log) {
                         tracing::warn!("Failed to ingest line: {}", e);
                     } else {

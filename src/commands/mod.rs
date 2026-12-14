@@ -25,7 +25,10 @@ pub fn resolve_site(site_alias: Option<&str>) -> Result<(String, SiteConfig), Zz
         .map(|s| s.to_string())
         .or(config.settings.default_site.clone())
         .ok_or_else(|| {
-            ZzzError::Usage("No site specified and no default site set (use --site or `zzz site switch`)".into())
+            ZzzError::Usage(
+                "No site specified and no default site set (use --site or `zzz site switch`)"
+                    .into(),
+            )
         })?;
     let site = config
         .sites

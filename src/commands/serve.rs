@@ -1,7 +1,7 @@
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::Result;
 
@@ -23,18 +23,21 @@ pub async fn run(config_path: PathBuf) -> Result<()> {
     std::fs::create_dir_all(&config.data.dir)?;
 
     // Load GeoIP database if configured
-    let geoip = config.geoip.mmdb_path.as_ref().and_then(|path| {
-        match GeoIpLookup::open(Path::new(path)) {
-            Ok(reader) => {
-                tracing::info!("GeoIP database loaded from {}", path);
-                Some(reader)
-            }
-            Err(e) => {
-                tracing::warn!("Failed to load GeoIP database from {}: {}", path, e);
-                None
-            }
-        }
-    });
+    let geoip =
+        config
+            .geoip
+            .mmdb_path
+            .as_ref()
+            .and_then(|path| match GeoIpLookup::open(Path::new(path)) {
+                Ok(reader) => {
+                    tracing::info!("GeoIP database loaded from {}", path);
+                    Some(reader)
+                }
+                Err(e) => {
+                    tracing::warn!("Failed to load GeoIP database from {}: {}", path, e);
+                    None
+                }
+            });
 
     // S3 is always required — buffer writes in-memory, flush to S3
     let s3_config = &config.lifecycle.s3;
@@ -75,9 +78,12 @@ pub async fn run(config_path: PathBuf) -> Result<()> {
 
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     tracing::info!("Collector listening on http://{}", addr);
-    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await?;
 
     // Server has stopped accepting requests and drained in-flight ones.
     // Stop the background loops (safe: spooled files survive cancellation)

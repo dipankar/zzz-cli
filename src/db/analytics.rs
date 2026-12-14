@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Utc};
-use duckdb::{params, Connection};
+use duckdb::{Connection, params};
 use uuid::Uuid;
 
 use crate::error::{Result, ZzzError};
@@ -374,8 +374,8 @@ impl AnalyticsRepository {
     }
 
     fn lock_conn(&self) -> Result<std::sync::MutexGuard<'_, Connection>> {
-        self.conn.lock().map_err(|e| {
-            ZzzError::Database(duckdb::Error::InvalidParameterName(e.to_string()))
-        })
+        self.conn
+            .lock()
+            .map_err(|e| ZzzError::Database(duckdb::Error::InvalidParameterName(e.to_string())))
     }
 }

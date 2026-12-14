@@ -11,7 +11,12 @@ fn get_client(site_alias: Option<&str>) -> Result<(CollectorClient, String, Stri
     let alias = site_alias
         .map(|s| s.to_string())
         .or(config.settings.default_site.clone())
-        .ok_or_else(|| crate::error::ZzzError::Usage("No site specified and no default site set (use --site or `zzz site switch`)".into()))?;
+        .ok_or_else(|| {
+            crate::error::ZzzError::Usage(
+                "No site specified and no default site set (use --site or `zzz site switch`)"
+                    .into(),
+            )
+        })?;
     let site = config
         .sites
         .get(&alias)
@@ -25,7 +30,12 @@ pub async fn create(name: &str, steps: &[String], site_alias: Option<&str>) -> R
     let alias = site_alias
         .map(|s| s.to_string())
         .or(config.settings.default_site.clone())
-        .ok_or_else(|| crate::error::ZzzError::Usage("No site specified and no default site set (use --site or `zzz site switch`)".into()))?;
+        .ok_or_else(|| {
+            crate::error::ZzzError::Usage(
+                "No site specified and no default site set (use --site or `zzz site switch`)"
+                    .into(),
+            )
+        })?;
 
     let site = config
         .sites
@@ -54,7 +64,12 @@ pub async fn list(site_alias: Option<&str>, format: OutputFormat) -> Result<()> 
     let alias = site_alias
         .map(|s| s.to_string())
         .or(config.settings.default_site.clone())
-        .ok_or_else(|| crate::error::ZzzError::Usage("No site specified and no default site set (use --site or `zzz site switch`)".into()))?;
+        .ok_or_else(|| {
+            crate::error::ZzzError::Usage(
+                "No site specified and no default site set (use --site or `zzz site switch`)"
+                    .into(),
+            )
+        })?;
 
     let site = config
         .sites
@@ -89,17 +104,24 @@ pub async fn run(
     let alias = site_alias
         .map(|s| s.to_string())
         .or(config.settings.default_site.clone())
-        .ok_or_else(|| crate::error::ZzzError::Usage("No site specified and no default site set (use --site or `zzz site switch`)".into()))?;
+        .ok_or_else(|| {
+            crate::error::ZzzError::Usage(
+                "No site specified and no default site set (use --site or `zzz site switch`)"
+                    .into(),
+            )
+        })?;
 
     let site = config
         .sites
         .get(&alias)
         .ok_or_else(|| crate::error::ZzzError::NotFound(format!("Site '{}' not found", alias)))?;
 
-    let funnel = site
-        .funnels
-        .get(name)
-        .ok_or_else(|| crate::error::ZzzError::NotFound(format!("Funnel '{}' not found. Run `zzz funnel list` to see available funnels.", name)))?;
+    let funnel = site.funnels.get(name).ok_or_else(|| {
+        crate::error::ZzzError::NotFound(format!(
+            "Funnel '{}' not found. Run `zzz funnel list` to see available funnels.",
+            name
+        ))
+    })?;
 
     let client = CollectorClient::new(site);
     run_sequential_funnel(&client, &site.domain, &funnel.steps, range, format).await
@@ -111,7 +133,12 @@ pub async fn delete(name: &str, site_alias: Option<&str>) -> Result<()> {
     let alias = site_alias
         .map(|s| s.to_string())
         .or(config.settings.default_site.clone())
-        .ok_or_else(|| crate::error::ZzzError::Usage("No site specified and no default site set (use --site or `zzz site switch`)".into()))?;
+        .ok_or_else(|| {
+            crate::error::ZzzError::Usage(
+                "No site specified and no default site set (use --site or `zzz site switch`)"
+                    .into(),
+            )
+        })?;
 
     let site = config
         .sites
@@ -122,7 +149,9 @@ pub async fn delete(name: &str, site_alias: Option<&str>) -> Result<()> {
         save_cli_config(&config)?;
         eprintln!("Funnel '{}' deleted", name);
     } else {
-        return Err(crate::error::ZzzError::NotFound(format!("Funnel '{}' not found", name)).into());
+        return Err(
+            crate::error::ZzzError::NotFound(format!("Funnel '{}' not found", name)).into(),
+        );
     }
     Ok(())
 }
@@ -136,7 +165,9 @@ pub async fn run_sequential_funnel(
     format: OutputFormat,
 ) -> Result<()> {
     if steps.is_empty() {
-        return Err(crate::error::ZzzError::Usage("Funnel must have at least one step".into()).into());
+        return Err(
+            crate::error::ZzzError::Usage("Funnel must have at least one step".into()).into(),
+        );
     }
 
     let start = std::time::Instant::now();
@@ -163,10 +194,7 @@ pub async fn run_sequential_funnel(
         .unwrap_or(0) as f64;
 
     for (i, row) in rows.iter().enumerate() {
-        let sessions = row
-            .get("sessions")
-            .and_then(|v| v.as_i64())
-            .unwrap_or(0) as f64;
+        let sessions = row.get("sessions").and_then(|v| v.as_i64()).unwrap_or(0) as f64;
         let prev_sessions = if i > 0 {
             rows[i - 1]
                 .get("sessions")
@@ -206,16 +234,31 @@ pub async fn run_sequential_funnel(
         .with_schema(vec![
             FieldMeta::new("step", "Page path for this funnel step", FieldUnit::Text),
             FieldMeta::new("step_number", "Step position (1-based)", FieldUnit::Count),
-            FieldMeta::new("sessions", "Sessions reaching this step (sequential)", FieldUnit::Count),
-            FieldMeta::new("conversion_pct", "Conversion rate from previous step", FieldUnit::Percentage),
-            FieldMeta::new("drop_off_pct", "Drop-off rate from previous step", FieldUnit::Percentage),
+            FieldMeta::new(
+                "sessions",
+                "Sessions reaching this step (sequential)",
+                FieldUnit::Count,
+            ),
+            FieldMeta::new(
+                "conversion_pct",
+                "Conversion rate from previous step",
+                FieldUnit::Percentage,
+            ),
+            FieldMeta::new(
+                "drop_off_pct",
+                "Drop-off rate from previous step",
+                FieldUnit::Percentage,
+            ),
         ])
         .with_meta(ResponseMeta {
             total_rows: funnel_data.len(),
             query_time_ms: elapsed,
             generated_at: chrono::Utc::now().to_rfc3339(),
             suggested_next: vec![
-                format!("zzz insights engagement --path {} --format json", steps.last().unwrap_or(&String::new())),
+                format!(
+                    "zzz insights engagement --path {} --format json",
+                    steps.last().unwrap_or(&String::new())
+                ),
                 "zzz insights top-content --format json".into(),
             ],
         });
@@ -231,12 +274,7 @@ pub async fn run_sequential_funnel(
 }
 
 /// Build sequential funnel SQL using CTEs with temporal ordering
-fn build_sequential_funnel_sql(
-    steps: &[String],
-    site_id: &str,
-    start: &str,
-    end: &str,
-) -> String {
+fn build_sequential_funnel_sql(steps: &[String], site_id: &str, start: &str, end: &str) -> String {
     let escaped_site = site_id.replace('\'', "''");
     let mut ctes = Vec::new();
 

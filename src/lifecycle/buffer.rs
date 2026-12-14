@@ -102,7 +102,9 @@ impl BufferManager {
         let mut total = 0u64;
         for table in TABLES {
             let count: i64 =
-                conn.query_row(&format!("SELECT COUNT(*) FROM {}", table), [], |row| row.get(0))?;
+                conn.query_row(&format!("SELECT COUNT(*) FROM {}", table), [], |row| {
+                    row.get(0)
+                })?;
             total += count as u64;
         }
         Ok(total)
@@ -186,7 +188,9 @@ impl BufferManager {
                 "COPY (SELECT * FROM {table} WHERE site_id = '{escaped_site}') \
                  TO '{escaped_path}' (FORMAT PARQUET)"
             ))?;
-            conn.execute_batch(&format!("DELETE FROM {table} WHERE site_id = '{escaped_site}'"))?;
+            conn.execute_batch(&format!(
+                "DELETE FROM {table} WHERE site_id = '{escaped_site}'"
+            ))?;
             Ok((min_d, max_d))
         })();
         let (min_d, max_d) = match exported {
@@ -205,7 +209,9 @@ impl BufferManager {
             d.and_then(|s| NaiveDate::parse_from_str(s.get(..10)?, "%Y-%m-%d").ok())
                 .unwrap_or(today)
         };
-        let size = std::fs::metadata(&parquet_path).map(|m| m.len()).unwrap_or(0);
+        let size = std::fs::metadata(&parquet_path)
+            .map(|m| m.len())
+            .unwrap_or(0);
         let sidecar = PendingFlush {
             site_id: site_id.to_string(),
             partition: PartitionEntry {
@@ -281,7 +287,10 @@ impl BufferManager {
         let entry = meta.partition;
         if !parquet_path.exists() {
             // Interrupted cleanup after a successful upload; nothing to send.
-            tracing::warn!("Dropping spool entry {} without parquet file", sidecar_path.display());
+            tracing::warn!(
+                "Dropping spool entry {} without parquet file",
+                sidecar_path.display()
+            );
             std::fs::remove_file(sidecar_path)?;
             return Ok(FlushResult {
                 site_id: meta.site_id,
@@ -292,7 +301,9 @@ impl BufferManager {
             });
         }
 
-        self.s3.upload_file(&meta.site_id, &entry.key, &parquet_path).await?;
+        self.s3
+            .upload_file(&meta.site_id, &entry.key, &parquet_path)
+            .await?;
         ManifestManager::new(&self.s3)
             .update(&meta.site_id, |m| m.add_partition(entry.clone()))
             .await?;
@@ -323,7 +334,11 @@ fn compute_sha256(path: &Path) -> Result<String> {
     let data = std::fs::read(path)?;
     let mut hasher = Sha256::new();
     hasher.update(&data);
-    Ok(hasher.finalize().iter().map(|b| format!("{:02x}", b)).collect())
+    Ok(hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{:02x}", b))
+        .collect())
 }
 
 #[cfg(test)]
@@ -423,9 +438,26 @@ mod spool_tests {
     #[tokio::test]
     async fn spool_records_utc_date_range() {
         let dir = tempfile::tempdir().unwrap();
-        let cfg = crate::config::S3Config { endpoint: "http://127.0.0.1:9".into(), bucket: "b".into(), access_key_id: Some("t".into()), secret_access_key: Some("t".into()), ..Default::default() };
-        let buf = BufferManager::new(Arc::new(S3Store::new(&cfg).await.unwrap()), dir.path()).unwrap();
-        buf.repository().record_event(&crate::models::analytics::EngagementEvent { id: uuid::Uuid::new_v4(), site_id: "a".into(), session_id: "s".into(), page_path: "/".into(), event_type: crate::models::analytics::EngagementType::PageView, event_data: serde_json::json!({}), timestamp: Utc::now() }).unwrap();
+        let cfg = crate::config::S3Config {
+            endpoint: "http://127.0.0.1:9".into(),
+            bucket: "b".into(),
+            access_key_id: Some("t".into()),
+            secret_access_key: Some("t".into()),
+            ..Default::default()
+        };
+        let buf =
+            BufferManager::new(Arc::new(S3Store::new(&cfg).await.unwrap()), dir.path()).unwrap();
+        buf.repository()
+            .record_event(&crate::models::analytics::EngagementEvent {
+                id: uuid::Uuid::new_v4(),
+                site_id: "a".into(),
+                session_id: "s".into(),
+                page_path: "/".into(),
+                event_type: crate::models::analytics::EngagementType::PageView,
+                event_data: serde_json::json!({}),
+                timestamp: Utc::now(),
+            })
+            .unwrap();
         let conn = buf.buffer_conn.lock().unwrap();
         buf.spool_table(&conn, "a", "engagement_events").unwrap();
         let p = buf.pending_sidecars().unwrap();

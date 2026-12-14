@@ -47,22 +47,102 @@ pub struct CommandInfo {
 /// Static catalog of available dimensions
 pub fn dimensions() -> Vec<DimensionInfo> {
     vec![
-        DimensionInfo { name: "page".into(), column: "path".into(), table: "request_logs".into(), description: "URL path of the page".into() },
-        DimensionInfo { name: "device_type".into(), column: "device_type".into(), table: "request_logs".into(), description: "Device category: desktop, mobile, tablet, bot".into() },
-        DimensionInfo { name: "browser".into(), column: "browser".into(), table: "request_logs".into(), description: "Browser name (Chrome, Firefox, Safari, etc.)".into() },
-        DimensionInfo { name: "os".into(), column: "os".into(), table: "request_logs".into(), description: "Operating system (Windows, macOS, Linux, iOS, Android)".into() },
-        DimensionInfo { name: "country".into(), column: "country_code".into(), table: "request_logs".into(), description: "ISO country code from CDN headers".into() },
-        DimensionInfo { name: "referrer".into(), column: "referrer_domain".into(), table: "request_logs".into(), description: "Referring domain".into() },
-        DimensionInfo { name: "utm_source".into(), column: "utm_source".into(), table: "request_logs".into(), description: "UTM campaign source".into() },
-        DimensionInfo { name: "utm_medium".into(), column: "utm_medium".into(), table: "request_logs".into(), description: "UTM campaign medium".into() },
-        DimensionInfo { name: "utm_campaign".into(), column: "utm_campaign".into(), table: "request_logs".into(), description: "UTM campaign name".into() },
-        DimensionInfo { name: "date".into(), column: "DATE_TRUNC('day', timestamp)".into(), table: "request_logs".into(), description: "Date (day granularity)".into() },
-        DimensionInfo { name: "hour".into(), column: "EXTRACT(HOUR FROM timestamp)".into(), table: "request_logs".into(), description: "Hour of day (0-23)".into() },
-        DimensionInfo { name: "day_of_week".into(), column: "EXTRACT(DOW FROM timestamp)".into(), table: "request_logs".into(), description: "Day of week (0=Sunday)".into() },
-        DimensionInfo { name: "is_bot".into(), column: "is_bot".into(), table: "request_logs".into(), description: "Whether request is from a bot/crawler".into() },
-        DimensionInfo { name: "source".into(), column: "source".into(), table: "request_logs".into(), description: "Data source: collector, log_ingest".into() },
-        DimensionInfo { name: "entry_page".into(), column: "entry_page".into(), table: "sessions".into(), description: "First page of session (landing page)".into() },
-        DimensionInfo { name: "exit_page".into(), column: "exit_page".into(), table: "sessions".into(), description: "Last page of session".into() },
+        DimensionInfo {
+            name: "page".into(),
+            column: "path".into(),
+            table: "request_logs".into(),
+            description: "URL path of the page".into(),
+        },
+        DimensionInfo {
+            name: "device_type".into(),
+            column: "device_type".into(),
+            table: "request_logs".into(),
+            description: "Device category: desktop, mobile, tablet, bot".into(),
+        },
+        DimensionInfo {
+            name: "browser".into(),
+            column: "browser".into(),
+            table: "request_logs".into(),
+            description: "Browser name (Chrome, Firefox, Safari, etc.)".into(),
+        },
+        DimensionInfo {
+            name: "os".into(),
+            column: "os".into(),
+            table: "request_logs".into(),
+            description: "Operating system (Windows, macOS, Linux, iOS, Android)".into(),
+        },
+        DimensionInfo {
+            name: "country".into(),
+            column: "country_code".into(),
+            table: "request_logs".into(),
+            description: "ISO country code from CDN headers".into(),
+        },
+        DimensionInfo {
+            name: "referrer".into(),
+            column: "referrer_domain".into(),
+            table: "request_logs".into(),
+            description: "Referring domain".into(),
+        },
+        DimensionInfo {
+            name: "utm_source".into(),
+            column: "utm_source".into(),
+            table: "request_logs".into(),
+            description: "UTM campaign source".into(),
+        },
+        DimensionInfo {
+            name: "utm_medium".into(),
+            column: "utm_medium".into(),
+            table: "request_logs".into(),
+            description: "UTM campaign medium".into(),
+        },
+        DimensionInfo {
+            name: "utm_campaign".into(),
+            column: "utm_campaign".into(),
+            table: "request_logs".into(),
+            description: "UTM campaign name".into(),
+        },
+        DimensionInfo {
+            name: "date".into(),
+            column: "DATE_TRUNC('day', timestamp)".into(),
+            table: "request_logs".into(),
+            description: "Date (day granularity)".into(),
+        },
+        DimensionInfo {
+            name: "hour".into(),
+            column: "EXTRACT(HOUR FROM timestamp)".into(),
+            table: "request_logs".into(),
+            description: "Hour of day (0-23)".into(),
+        },
+        DimensionInfo {
+            name: "day_of_week".into(),
+            column: "EXTRACT(DOW FROM timestamp)".into(),
+            table: "request_logs".into(),
+            description: "Day of week (0=Sunday)".into(),
+        },
+        DimensionInfo {
+            name: "is_bot".into(),
+            column: "is_bot".into(),
+            table: "request_logs".into(),
+            description: "Whether request is from a bot/crawler".into(),
+        },
+        DimensionInfo {
+            name: "source".into(),
+            column: "source".into(),
+            table: "request_logs".into(),
+            description: "Data source: collector, log_ingest".into(),
+        },
+        DimensionInfo {
+            name: "entry_page".into(),
+            column: "entry_page".into(),
+            table: "sessions".into(),
+            description: "First page of session (landing page)".into(),
+        },
+        DimensionInfo {
+            name: "exit_page".into(),
+            column: "exit_page".into(),
+            table: "sessions".into(),
+            description: "Last page of session".into(),
+        },
     ]
 }
 
@@ -86,13 +166,41 @@ pub fn metrics() -> Vec<MetricInfo> {
 /// Static catalog of filter operators
 pub fn filters() -> Vec<FilterInfo> {
     vec![
-        FilterInfo { operator: "equals".into(), description: "Exact match".into(), example: r#"{"dimension":"device_type","operator":"equals","value":"desktop"}"#.into() },
-        FilterInfo { operator: "not_equals".into(), description: "Not equal".into(), example: r#"{"dimension":"is_bot","operator":"not_equals","value":"true"}"#.into() },
-        FilterInfo { operator: "contains".into(), description: "Substring match".into(), example: r#"{"dimension":"page","operator":"contains","value":"/blog/"}"#.into() },
-        FilterInfo { operator: "not_contains".into(), description: "Does not contain substring".into(), example: r#"{"dimension":"page","operator":"not_contains","value":"/admin"}"#.into() },
-        FilterInfo { operator: "regex".into(), description: "Regular expression match".into(), example: r#"{"dimension":"page","operator":"regex","value":"^/blog/.*"}"#.into() },
-        FilterInfo { operator: "greater_than".into(), description: "Greater than".into(), example: r#"{"dimension":"views","operator":"greater_than","value":"100"}"#.into() },
-        FilterInfo { operator: "less_than".into(), description: "Less than".into(), example: r#"{"dimension":"views","operator":"less_than","value":"1000"}"#.into() },
+        FilterInfo {
+            operator: "equals".into(),
+            description: "Exact match".into(),
+            example: r#"{"dimension":"device_type","operator":"equals","value":"desktop"}"#.into(),
+        },
+        FilterInfo {
+            operator: "not_equals".into(),
+            description: "Not equal".into(),
+            example: r#"{"dimension":"is_bot","operator":"not_equals","value":"true"}"#.into(),
+        },
+        FilterInfo {
+            operator: "contains".into(),
+            description: "Substring match".into(),
+            example: r#"{"dimension":"page","operator":"contains","value":"/blog/"}"#.into(),
+        },
+        FilterInfo {
+            operator: "not_contains".into(),
+            description: "Does not contain substring".into(),
+            example: r#"{"dimension":"page","operator":"not_contains","value":"/admin"}"#.into(),
+        },
+        FilterInfo {
+            operator: "regex".into(),
+            description: "Regular expression match".into(),
+            example: r#"{"dimension":"page","operator":"regex","value":"^/blog/.*"}"#.into(),
+        },
+        FilterInfo {
+            operator: "greater_than".into(),
+            description: "Greater than".into(),
+            example: r#"{"dimension":"views","operator":"greater_than","value":"100"}"#.into(),
+        },
+        FilterInfo {
+            operator: "less_than".into(),
+            description: "Less than".into(),
+            example: r#"{"dimension":"views","operator":"less_than","value":"1000"}"#.into(),
+        },
     ]
 }
 
@@ -113,7 +221,11 @@ pub fn tables() -> Vec<TableInfo> {
                 col("user_agent", "VARCHAR", "Raw user agent string"),
                 col("browser", "VARCHAR", "Parsed browser name"),
                 col("os", "VARCHAR", "Parsed operating system"),
-                col("device_type", "VARCHAR", "desktop, mobile, tablet, bot, unknown"),
+                col(
+                    "device_type",
+                    "VARCHAR",
+                    "desktop, mobile, tablet, bot, unknown",
+                ),
                 col("is_bot", "BOOLEAN", "Whether request is from a bot"),
                 col("referrer_domain", "VARCHAR", "Referring domain"),
                 col("utm_source", "VARCHAR", "UTM source parameter"),
@@ -134,7 +246,11 @@ pub fn tables() -> Vec<TableInfo> {
                 col("site_id", "VARCHAR", "Domain"),
                 col("session_id", "VARCHAR", "Client session ID"),
                 col("page_path", "VARCHAR", "Page where event occurred"),
-                col("event_type", "VARCHAR", "Event type: pageview, scroll_depth, time_on_page, link_click, external_click"),
+                col(
+                    "event_type",
+                    "VARCHAR",
+                    "Event type: pageview, scroll_depth, time_on_page, link_click, external_click",
+                ),
                 col("event_data", "JSON", "Event-specific payload"),
                 col("timestamp", "TIMESTAMPTZ", "Event timestamp"),
             ],
@@ -169,9 +285,11 @@ pub fn tables() -> Vec<TableInfo> {
         TableInfo {
             name: "crawler_logs".into(),
             description: "View: all bot/crawler requests from request_logs.".into(),
-            columns: vec![
-                col("*", "*", "Same columns as request_logs, filtered to is_bot = true"),
-            ],
+            columns: vec![col(
+                "*",
+                "*",
+                "Same columns as request_logs, filtered to is_bot = true",
+            )],
         },
     ]
 }

@@ -3,8 +3,8 @@ use regex::Regex;
 use uuid::Uuid;
 
 use crate::geoip::GeoIpLookup;
-use crate::privacy::IpHasher;
 use crate::models::analytics::{DeviceType, RequestLog};
+use crate::privacy::IpHasher;
 
 /// Supported log formats
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
@@ -18,15 +18,27 @@ pub enum LogFormat {
 }
 
 /// Parse a single log line into a RequestLog, or None if unparseable
-pub fn parse_line(line: &str, format: LogFormat, site_id: &str, geoip: Option<&GeoIpLookup>, hasher: &IpHasher) -> Option<RequestLog> {
+pub fn parse_line(
+    line: &str,
+    format: LogFormat,
+    site_id: &str,
+    geoip: Option<&GeoIpLookup>,
+    hasher: &IpHasher,
+) -> Option<RequestLog> {
     match format {
-        LogFormat::Auto => parse_json_line(line, site_id, geoip, hasher).or_else(|| parse_combined_line(line, site_id, geoip, hasher)),
+        LogFormat::Auto => parse_json_line(line, site_id, geoip, hasher)
+            .or_else(|| parse_combined_line(line, site_id, geoip, hasher)),
         LogFormat::Combined => parse_combined_line(line, site_id, geoip, hasher),
         LogFormat::Json => parse_json_line(line, site_id, geoip, hasher),
     }
 }
 
-fn parse_combined_line(line: &str, site_id: &str, geoip: Option<&GeoIpLookup>, hasher: &IpHasher) -> Option<RequestLog> {
+fn parse_combined_line(
+    line: &str,
+    site_id: &str,
+    geoip: Option<&GeoIpLookup>,
+    hasher: &IpHasher,
+) -> Option<RequestLog> {
     // Combined Log Format:
     // 203.0.113.42 - - [05/Apr/2026:10:15:30 +0000] "GET /path HTTP/1.1" 200 4523 "referer" "user-agent"
     let re = Regex::new(
@@ -49,7 +61,10 @@ fn parse_combined_line(line: &str, site_id: &str, geoip: Option<&GeoIpLookup>, h
 
     // GeoIP lookup before hashing
     let (country_code, city) = geoip
-        .map(|g| { let r = g.lookup(ip); (r.country_code, r.city) })
+        .map(|g| {
+            let r = g.lookup(ip);
+            (r.country_code, r.city)
+        })
         .unwrap_or((None, None));
 
     let ip_hash = hasher.hash(ip);
@@ -104,7 +119,12 @@ fn parse_combined_line(line: &str, site_id: &str, geoip: Option<&GeoIpLookup>, h
     })
 }
 
-fn parse_json_line(line: &str, site_id: &str, geoip: Option<&GeoIpLookup>, hasher: &IpHasher) -> Option<RequestLog> {
+fn parse_json_line(
+    line: &str,
+    site_id: &str,
+    geoip: Option<&GeoIpLookup>,
+    hasher: &IpHasher,
+) -> Option<RequestLog> {
     let v: serde_json::Value = serde_json::from_str(line).ok()?;
     let obj = v.as_object()?;
 
@@ -131,20 +151,14 @@ fn parse_json_line(line: &str, site_id: &str, geoip: Option<&GeoIpLookup>, hashe
         })
         .unwrap_or_else(Utc::now);
 
-    let method = obj
-        .get("method")
-        .and_then(|v| v.as_str())
-        .unwrap_or("GET");
+    let method = obj.get("method").and_then(|v| v.as_str()).unwrap_or("GET");
     let path = obj
         .get("uri")
         .or_else(|| obj.get("path"))
         .or_else(|| obj.get("request_uri"))
         .and_then(|v| v.as_str())
         .unwrap_or("/");
-    let status = obj
-        .get("status")
-        .and_then(|v| v.as_u64())
-        .unwrap_or(200) as u16;
+    let status = obj.get("status").and_then(|v| v.as_u64()).unwrap_or(200) as u16;
     let size = obj
         .get("size")
         .or_else(|| obj.get("body_bytes_sent"))
@@ -159,14 +173,14 @@ fn parse_json_line(line: &str, site_id: &str, geoip: Option<&GeoIpLookup>, hashe
         .get("referer")
         .or_else(|| obj.get("http_referer"))
         .and_then(|v| v.as_str());
-    let duration_s = obj
-        .get("duration")
-        .and_then(|v| v.as_f64())
-        .unwrap_or(0.0);
+    let duration_s = obj.get("duration").and_then(|v| v.as_f64()).unwrap_or(0.0);
 
     // GeoIP lookup before hashing
     let (country_code, city) = geoip
-        .map(|g| { let r = g.lookup(ip); (r.country_code, r.city) })
+        .map(|g| {
+            let r = g.lookup(ip);
+            (r.country_code, r.city)
+        })
         .unwrap_or((None, None));
 
     let ip_hash = hasher.hash(ip);

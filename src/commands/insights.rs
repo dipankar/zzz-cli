@@ -12,7 +12,12 @@ fn get_client(site_alias: Option<&str>) -> Result<(CollectorClient, String)> {
     let alias = site_alias
         .map(|s| s.to_string())
         .or(config.settings.default_site.clone())
-        .ok_or_else(|| crate::error::ZzzError::Usage("No site specified and no default site set (use --site or `zzz site switch`)".into()))?;
+        .ok_or_else(|| {
+            crate::error::ZzzError::Usage(
+                "No site specified and no default site set (use --site or `zzz site switch`)"
+                    .into(),
+            )
+        })?;
     let site = config
         .sites
         .get(&alias)
@@ -95,9 +100,15 @@ pub async fn top_content(
         ORDER BY p.views DESC
         LIMIT {}
         "#,
-        domain, range_dates(range).0, range_dates(range).1,
-        domain, range_dates(range).0, range_dates(range).1,
-        domain, range_dates(range).0, range_dates(range).1,
+        domain,
+        range_dates(range).0,
+        range_dates(range).1,
+        domain,
+        range_dates(range).0,
+        range_dates(range).1,
+        domain,
+        range_dates(range).0,
+        range_dates(range).1,
         limit
     );
 
@@ -195,31 +206,42 @@ pub async fn underperforming(
         ORDER BY p.views DESC
         LIMIT {}
         "#,
-        domain, start_d, end_d,
-        domain, start_d, end_d,
-        limit
+        domain, start_d, end_d, domain, start_d, end_d, limit
     );
 
     let data = client.sql(&sql, limit).await?;
     let elapsed = start.elapsed().as_millis() as u64;
 
-    let envelope = ResponseEnvelope::new("insights.underperforming", Period::from_range(range), &data)
-        .with_schema(vec![
-            FieldMeta::new("path", "URL path", FieldUnit::Text),
-            FieldMeta::new("views", "Total views (above average)", FieldUnit::Count),
-            FieldMeta::new("avg_time_on_page_s", "Average time on page", FieldUnit::Seconds),
-            FieldMeta::new("max_scroll_depth_pct", "Max scroll depth", FieldUnit::Percentage),
-            FieldMeta::new("diagnosis", "Issue type: high_traffic_low_engagement, low_scroll_depth, low_time_on_page", FieldUnit::Text),
-        ])
-        .with_meta(ResponseMeta {
-            total_rows: data.as_array().map(|a| a.len()).unwrap_or(0),
-            query_time_ms: elapsed,
-            generated_at: chrono::Utc::now().to_rfc3339(),
-            suggested_next: vec![
-                "zzz insights engagement --path <page> --format json".into(),
-                "zzz insights top-content --format json".into(),
-            ],
-        });
+    let envelope =
+        ResponseEnvelope::new("insights.underperforming", Period::from_range(range), &data)
+            .with_schema(vec![
+                FieldMeta::new("path", "URL path", FieldUnit::Text),
+                FieldMeta::new("views", "Total views (above average)", FieldUnit::Count),
+                FieldMeta::new(
+                    "avg_time_on_page_s",
+                    "Average time on page",
+                    FieldUnit::Seconds,
+                ),
+                FieldMeta::new(
+                    "max_scroll_depth_pct",
+                    "Max scroll depth",
+                    FieldUnit::Percentage,
+                ),
+                FieldMeta::new(
+                    "diagnosis",
+                    "Issue type: high_traffic_low_engagement, low_scroll_depth, low_time_on_page",
+                    FieldUnit::Text,
+                ),
+            ])
+            .with_meta(ResponseMeta {
+                total_rows: data.as_array().map(|a| a.len()).unwrap_or(0),
+                query_time_ms: elapsed,
+                generated_at: chrono::Utc::now().to_rfc3339(),
+                suggested_next: vec![
+                    "zzz insights engagement --path <page> --format json".into(),
+                    "zzz insights top-content --format json".into(),
+                ],
+            });
 
     output::render_envelope(&envelope, format)?;
     Ok(())
@@ -258,8 +280,16 @@ async fn trend_query(
     let start = std::time::Instant::now();
 
     let order = if ascending { "DESC" } else { "ASC" };
-    let having = if ascending { "" } else { "HAVING views_change_pct < 0" };
-    let cmd = if ascending { "insights.trending" } else { "insights.declining" };
+    let having = if ascending {
+        ""
+    } else {
+        "HAVING views_change_pct < 0"
+    };
+    let cmd = if ascending {
+        "insights.trending"
+    } else {
+        "insights.declining"
+    };
 
     let sql = format!(
         r#"
@@ -300,9 +330,7 @@ async fn trend_query(
         ORDER BY views_change_pct {}
         LIMIT {}
         "#,
-        domain, cur_start, cur_end,
-        domain, prev_start, prev_end,
-        having, order, limit
+        domain, cur_start, cur_end, domain, prev_start, prev_end, having, order, limit
     );
 
     let data = client.sql(&sql, limit).await?;
@@ -312,9 +340,21 @@ async fn trend_query(
         .with_schema(vec![
             FieldMeta::new("path", "URL path", FieldUnit::Text),
             FieldMeta::new("current_views", "Views in current period", FieldUnit::Count),
-            FieldMeta::new("previous_views", "Views in previous period", FieldUnit::Count),
-            FieldMeta::new("views_change_pct", "Percent change in views", FieldUnit::Percentage),
-            FieldMeta::new("trend", "Trend label: surging, growing, stable, declining, dropping, new", FieldUnit::Text),
+            FieldMeta::new(
+                "previous_views",
+                "Views in previous period",
+                FieldUnit::Count,
+            ),
+            FieldMeta::new(
+                "views_change_pct",
+                "Percent change in views",
+                FieldUnit::Percentage,
+            ),
+            FieldMeta::new(
+                "trend",
+                "Trend label: surging, growing, stable, declining, dropping, new",
+                FieldUnit::Text,
+            ),
         ])
         .with_meta(ResponseMeta {
             total_rows: data.as_array().map(|a| a.len()).unwrap_or(0),
@@ -375,11 +415,23 @@ pub async fn engagement(
         .with_schema(vec![
             FieldMeta::new("path", "URL path", FieldUnit::Text),
             FieldMeta::new("sessions", "Unique sessions", FieldUnit::Count),
-            FieldMeta::new("avg_time_on_page_s", "Average time on page", FieldUnit::Seconds),
-            FieldMeta::new("max_scroll_depth_pct", "Max scroll depth reached", FieldUnit::Percentage),
+            FieldMeta::new(
+                "avg_time_on_page_s",
+                "Average time on page",
+                FieldUnit::Seconds,
+            ),
+            FieldMeta::new(
+                "max_scroll_depth_pct",
+                "Max scroll depth reached",
+                FieldUnit::Percentage,
+            ),
             FieldMeta::new("internal_clicks", "Internal link clicks", FieldUnit::Count),
             FieldMeta::new("external_clicks", "External link clicks", FieldUnit::Count),
-            FieldMeta::new("deep_readers", "Users who scrolled >= 75%", FieldUnit::Count),
+            FieldMeta::new(
+                "deep_readers",
+                "Users who scrolled >= 75%",
+                FieldUnit::Count,
+            ),
         ])
         .with_meta(ResponseMeta {
             total_rows: data.as_array().map(|a| a.len()).unwrap_or(0),
@@ -430,15 +482,17 @@ pub async fn sources(
         .with_schema(vec![
             FieldMeta::new("source", "Referring domain", FieldUnit::Text),
             FieldMeta::new("visits", "Total visits from this source", FieldUnit::Count),
-            FieldMeta::new("unique_visitors", "Unique visitors from this source", FieldUnit::Count),
+            FieldMeta::new(
+                "unique_visitors",
+                "Unique visitors from this source",
+                FieldUnit::Count,
+            ),
         ])
         .with_meta(ResponseMeta {
             total_rows: data.as_array().map(|a| a.len()).unwrap_or(0),
             query_time_ms: elapsed,
             generated_at: chrono::Utc::now().to_rfc3339(),
-            suggested_next: vec![
-                "zzz insights top-content --format json".into(),
-            ],
+            suggested_next: vec!["zzz insights top-content --format json".into()],
         });
 
     output::render_envelope(&envelope, format)?;
@@ -474,9 +528,7 @@ pub async fn conversions(
         ORDER BY submissions DESC
         LIMIT {}
         "#,
-        start_d, end_d,
-        domain, start_d, end_d,
-        limit
+        start_d, end_d, domain, start_d, end_d, limit
     );
 
     let data = client.sql(&sql, limit).await?;
@@ -486,17 +538,23 @@ pub async fn conversions(
         .with_schema(vec![
             FieldMeta::new("path", "Page URL path", FieldUnit::Text),
             FieldMeta::new("visitors", "Unique visitors to this page", FieldUnit::Count),
-            FieldMeta::new("submissions", "Form submissions from this page", FieldUnit::Count),
-            FieldMeta::new("conversion_rate_pct", "Conversion rate (submissions/visitors)", FieldUnit::Percentage),
+            FieldMeta::new(
+                "submissions",
+                "Form submissions from this page",
+                FieldUnit::Count,
+            ),
+            FieldMeta::new(
+                "conversion_rate_pct",
+                "Conversion rate (submissions/visitors)",
+                FieldUnit::Percentage,
+            ),
             FieldMeta::new("form_ids", "Forms on this page", FieldUnit::Text),
         ])
         .with_meta(ResponseMeta {
             total_rows: data.as_array().map(|a| a.len()).unwrap_or(0),
             query_time_ms: elapsed,
             generated_at: chrono::Utc::now().to_rfc3339(),
-            suggested_next: vec![
-                "zzz insights engagement --path <page> --format json".into(),
-            ],
+            suggested_next: vec!["zzz insights engagement --path <page> --format json".into()],
         });
 
     output::render_envelope(&envelope, format)?;
@@ -559,9 +617,7 @@ pub async fn crawl_health(
         ORDER BY crawl_count DESC NULLS LAST
         LIMIT {}
         "#,
-        domain, start_d, end_d,
-        domain, start_d, end_d,
-        limit
+        domain, start_d, end_d, domain, start_d, end_d, limit
     );
 
     let data = client.sql(&sql, limit).await?;
@@ -638,9 +694,7 @@ pub async fn compare(
         ORDER BY COALESCE(c.views,0) DESC
         LIMIT {}
         "#,
-        domain, cur_start, cur_end,
-        domain, prev_start, prev_end,
-        limit
+        domain, cur_start, cur_end, domain, prev_start, prev_end, limit
     );
 
     let data = client.sql(&sql, limit).await?;
@@ -658,17 +712,23 @@ pub async fn compare(
     .with_schema(vec![
         FieldMeta::new("path", "URL path", FieldUnit::Text),
         FieldMeta::new("current_views", "Views in current period", FieldUnit::Count),
-        FieldMeta::new("previous_views", "Views in previous period", FieldUnit::Count),
+        FieldMeta::new(
+            "previous_views",
+            "Views in previous period",
+            FieldUnit::Count,
+        ),
         FieldMeta::new("views_change", "Absolute change in views", FieldUnit::Count),
-        FieldMeta::new("views_change_pct", "Percent change in views", FieldUnit::Percentage),
+        FieldMeta::new(
+            "views_change_pct",
+            "Percent change in views",
+            FieldUnit::Percentage,
+        ),
     ])
     .with_meta(ResponseMeta {
         total_rows: data.as_array().map(|a| a.len()).unwrap_or(0),
         query_time_ms: elapsed,
         generated_at: chrono::Utc::now().to_rfc3339(),
-        suggested_next: vec![
-            "zzz insights trending --format json".into(),
-        ],
+        suggested_next: vec!["zzz insights trending --format json".into()],
     });
 
     output::render_envelope(&envelope, format)?;
@@ -678,7 +738,10 @@ pub async fn compare(
 fn parse_period(period: &str) -> (String, String) {
     if period.contains("..") {
         let parts: Vec<&str> = period.splitn(2, "..").collect();
-        (parts[0].to_string(), parts.get(1).unwrap_or(&"").to_string())
+        (
+            parts[0].to_string(),
+            parts.get(1).unwrap_or(&"").to_string(),
+        )
     } else {
         range_dates(period)
     }

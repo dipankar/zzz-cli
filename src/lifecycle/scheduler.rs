@@ -11,13 +11,17 @@ fn log_report(report: &FlushReport) {
     for r in &report.uploaded {
         tracing::info!(
             "Flushed {} rows: site={} table={} -> {}",
-            r.rows_flushed, r.site_id, r.table, r.parquet_key
+            r.rows_flushed,
+            r.site_id,
+            r.table,
+            r.parquet_key
         );
     }
     if let Some(e) = &report.last_error {
         tracing::warn!(
             "{} spooled file(s) still waiting for S3 (will retry): {}",
-            report.pending_files, e
+            report.pending_files,
+            e
         );
     }
 }
@@ -26,7 +30,11 @@ fn log_report(report: &FlushReport) {
 /// `flush_interval_secs`, or sooner once it holds `flush_max_rows` rows.
 /// Spooled files left by an earlier failure or restart are retried on every
 /// interval.
-pub async fn run_flush_loop(buffer: Arc<BufferManager>, flush_interval_secs: u64, flush_max_rows: u64) {
+pub async fn run_flush_loop(
+    buffer: Arc<BufferManager>,
+    flush_interval_secs: u64,
+    flush_max_rows: u64,
+) {
     let interval_secs = flush_interval_secs.max(1);
     let mut ticker = interval(Duration::from_secs(FLUSH_CHECK_SECS.min(interval_secs)));
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -77,15 +85,15 @@ pub async fn final_flush(buffer: &BufferManager, timeout: Duration) {
     }
     let pending = buffer.pending_count();
     if pending > 0 {
-        tracing::warn!("{} file(s) remain in the local spool and will be uploaded on next start", pending);
+        tracing::warn!(
+            "{} file(s) remain in the local spool and will be uploaded on next start",
+            pending
+        );
     }
 }
 
 /// Background compaction loop: merges small Parquet files on S3
-pub async fn run_compaction_loop(
-    compactor: Arc<Compactor>,
-    compact_interval_hours: u32,
-) {
+pub async fn run_compaction_loop(compactor: Arc<Compactor>, compact_interval_hours: u32) {
     // Delay the first compaction to let some data accumulate
     tokio::time::sleep(Duration::from_secs(60)).await;
 

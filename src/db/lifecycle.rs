@@ -47,12 +47,8 @@ impl LifecycleManager {
                 Ok(DataPartition {
                     partition_id: row.get(0)?,
                     site_id: row.get(1)?,
-                    start_date: row.get::<_, String>(2)?
-                        .parse()
-                        .unwrap_or_default(),
-                    end_date: row.get::<_, String>(3)?
-                        .parse()
-                        .unwrap_or_default(),
+                    start_date: row.get::<_, String>(2)?.parse().unwrap_or_default(),
+                    end_date: row.get::<_, String>(3)?.parse().unwrap_or_default(),
                     row_count: row.get::<_, i64>(4).unwrap_or(0) as u64,
                     size_bytes: row.get::<_, i64>(5).unwrap_or(0) as u64,
                     status: match row.get::<_, String>(6)?.as_str() {
@@ -70,9 +66,7 @@ impl LifecycleManager {
 
         // Calculate local storage size
         let db_path = Path::new(&self.data_dir).join("analytics.duckdb");
-        let current_size = std::fs::metadata(&db_path)
-            .map(|m| m.len())
-            .unwrap_or(0);
+        let current_size = std::fs::metadata(&db_path).map(|m| m.len()).unwrap_or(0);
 
         Ok(LifecycleStatus {
             site_id: site_id.unwrap_or("all").to_string(),
@@ -122,8 +116,8 @@ impl LifecycleManager {
     }
 
     fn lock_conn(&self) -> Result<std::sync::MutexGuard<'_, Connection>> {
-        self.conn.lock().map_err(|e| {
-            ZzzError::Database(duckdb::Error::InvalidParameterName(e.to_string()))
-        })
+        self.conn
+            .lock()
+            .map_err(|e| ZzzError::Database(duckdb::Error::InvalidParameterName(e.to_string())))
     }
 }

@@ -10,7 +10,12 @@ fn get_client(site_alias: Option<&str>) -> Result<(CollectorClient, String)> {
     let alias = site_alias
         .map(|s| s.to_string())
         .or(config.settings.default_site.clone())
-        .ok_or_else(|| crate::error::ZzzError::Usage("No site specified and no default site set (use --site or `zzz site switch`)".into()))?;
+        .ok_or_else(|| {
+            crate::error::ZzzError::Usage(
+                "No site specified and no default site set (use --site or `zzz site switch`)"
+                    .into(),
+            )
+        })?;
     let site = config
         .sites
         .get(&alias)
@@ -27,7 +32,12 @@ pub async fn overview(site: Option<&str>, range: &str, format: OutputFormat) -> 
 }
 
 /// Top pages
-pub async fn pages(site: Option<&str>, range: &str, limit: usize, format: OutputFormat) -> Result<()> {
+pub async fn pages(
+    site: Option<&str>,
+    range: &str,
+    limit: usize,
+    format: OutputFormat,
+) -> Result<()> {
     let (client, domain) = get_client(site)?;
     let query = serde_json::json!({
         "site_id": domain,
@@ -107,7 +117,12 @@ pub async fn sql(site: Option<&str>, sql_str: &str, format: OutputFormat) -> Res
 }
 
 /// Funnel analysis
-pub async fn funnel(site: Option<&str>, steps: &[String], range: &str, format: OutputFormat) -> Result<()> {
+pub async fn funnel(
+    site: Option<&str>,
+    steps: &[String],
+    range: &str,
+    format: OutputFormat,
+) -> Result<()> {
     let (client, domain) = get_client(site)?;
     // Build funnel as sequential SQL queries
     let mut results = Vec::new();

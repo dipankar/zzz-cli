@@ -82,17 +82,27 @@ impl Compactor {
                 }
                 tracing::info!(
                     "Daily compaction: {}/{} — {} files for {}",
-                    site_id, table, day_parts.len(), date
+                    site_id,
+                    table,
+                    day_parts.len(),
+                    date
                 );
                 match self.compact_partitions(site_id, table, day_parts).await {
                     Ok(_) => daily_compactions += 1,
-                    Err(e) => tracing::error!("Daily compaction failed: {}/{}/{}: {}", site_id, table, date, e),
+                    Err(e) => tracing::error!(
+                        "Daily compaction failed: {}/{}/{}: {}",
+                        site_id,
+                        table,
+                        date,
+                        e
+                    ),
                 }
             }
         }
 
         // Phase 2: Monthly compaction (merge old daily files into monthly files)
-        let cutoff = Utc::now().date_naive() - chrono::Duration::days(self.monthly_after_days as i64);
+        let cutoff =
+            Utc::now().date_naive() - chrono::Duration::days(self.monthly_after_days as i64);
         let manifest = manifest_mgr.load(site_id).await?; // reload after daily compaction
 
         for table in TABLES {
@@ -113,13 +123,21 @@ impl Compactor {
                 }
                 tracing::info!(
                     "Monthly compaction: {}/{} — {} files for {}-{:02}",
-                    site_id, table, month_parts.len(), year, month
+                    site_id,
+                    table,
+                    month_parts.len(),
+                    year,
+                    month
                 );
                 match self.compact_partitions(site_id, table, month_parts).await {
                     Ok(_) => monthly_compactions += 1,
                     Err(e) => tracing::error!(
                         "Monthly compaction failed: {}/{}/{}-{:02}: {}",
-                        site_id, table, year, month, e
+                        site_id,
+                        table,
+                        year,
+                        month,
+                        e
                     ),
                 }
             }
@@ -154,14 +172,14 @@ impl Compactor {
         for part in parts {
             let local_name = part.key.replace('/', "_");
             let local_path = tmp_dir.path().join(&local_name);
-            self.s3.download_file(site_id, &part.key, &local_path).await?;
+            self.s3
+                .download_file(site_id, &part.key, &local_path)
+                .await?;
         }
 
         // 2. Merge in temp DuckDB
-        let conn = duckdb::Connection::open_in_memory()
-            .map_err(ZzzError::Database)?;
-        conn.execute_batch(SCHEMA)
-            .map_err(ZzzError::Database)?;
+        let conn = duckdb::Connection::open_in_memory().map_err(ZzzError::Database)?;
+        conn.execute_batch(SCHEMA).map_err(ZzzError::Database)?;
 
         for part in parts {
             let local_name = part.key.replace('/', "_");
@@ -187,7 +205,9 @@ impl Compactor {
             .map(|m| m.len())
             .unwrap_or(0);
         let row_count: i64 = conn
-            .query_row(&format!("SELECT COUNT(*) FROM {}", table), [], |row| row.get(0))
+            .query_row(&format!("SELECT COUNT(*) FROM {}", table), [], |row| {
+                row.get(0)
+            })
             .unwrap_or(0);
 
         // 4. Compute date range from all parts
@@ -198,7 +218,11 @@ impl Compactor {
         let data = std::fs::read(&compacted_path)?;
         let mut hasher = Sha256::new();
         hasher.update(&data);
-        let checksum: String = hasher.finalize().iter().map(|b| format!("{:02x}", b)).collect();
+        let checksum: String = hasher
+            .finalize()
+            .iter()
+            .map(|b| format!("{:02x}", b))
+            .collect();
 
         // 6. Generate a unique compacted key. A fixed name such as
         // "<date>_compacted.parquet" collided when the same day was compacted
@@ -208,7 +232,10 @@ impl Compactor {
         let compacted_key = if date_start == date_end {
             format!("data/{}/{}_compacted_{}.parquet", table, date_start, suffix)
         } else {
-            format!("data/{}/{}_{}_compacted_{}.parquet", table, date_start, date_end, suffix)
+            format!(
+                "data/{}/{}_{}_compacted_{}.parquet",
+                table, date_start, date_end, suffix
+            )
         };
 
         // Every original flush file now contained in the compacted one.
@@ -222,7 +249,9 @@ impl Compactor {
         }
 
         // 7. Upload compacted file
-        self.s3.upload_file(site_id, &compacted_key, &compacted_path).await?;
+        self.s3
+            .upload_file(site_id, &compacted_key, &compacted_path)
+            .await?;
 
         // 8. Swap the entries in the manifest (under the manifest lock) BEFORE
         // deleting the old objects, so the manifest never points at deleted

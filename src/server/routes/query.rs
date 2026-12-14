@@ -1,7 +1,7 @@
 use axum::{
+    Json,
     extract::{Query, State},
     http::StatusCode,
-    Json,
 };
 use chrono::{Duration, Utc};
 use serde::Deserialize;
@@ -136,7 +136,12 @@ pub async fn get_form_submissions(
     Query(params): Query<PaginationParams>,
 ) -> Result<Json<Vec<serde_json::Value>>, StatusCode> {
     let repo = state.analytics_db.repository();
-    match repo.get_form_submissions(&form_id, params.site_id.as_deref(), params.limit, params.offset) {
+    match repo.get_form_submissions(
+        &form_id,
+        params.site_id.as_deref(),
+        params.limit,
+        params.offset,
+    ) {
         Ok(submissions) => Ok(Json(
             submissions
                 .into_iter()

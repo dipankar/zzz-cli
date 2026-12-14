@@ -81,12 +81,20 @@ pub struct ErrorInfo {
 }
 
 fn info(exit_code: u8, code: &'static str, hint: Option<&'static str>) -> ErrorInfo {
-    ErrorInfo { exit_code, code, hint }
+    ErrorInfo {
+        exit_code,
+        code,
+        hint,
+    }
 }
 
 fn classify_status(status: u16) -> Option<ErrorInfo> {
     Some(match status {
-        401 | 403 => info(exit::AUTH_CONFIG, "auth", Some("Check the site's api_key (`zzz site add ... --api-key`).")),
+        401 | 403 => info(
+            exit::AUTH_CONFIG,
+            "auth",
+            Some("Check the site's api_key (`zzz site add ... --api-key`)."),
+        ),
         404 => info(exit::NOT_FOUND, "not_found", None),
         429 => info(exit::RATE_LIMITED, "rate_limited", Some("Retry later.")),
         400 | 422 => info(exit::GENERAL, "bad_request", None),
@@ -96,7 +104,11 @@ fn classify_status(status: u16) -> Option<ErrorInfo> {
 
 fn classify_reqwest(e: &reqwest::Error) -> ErrorInfo {
     if e.is_timeout() || e.is_connect() {
-        return info(exit::NETWORK, "network", Some("Is the collector running and reachable at collector_url?"));
+        return info(
+            exit::NETWORK,
+            "network",
+            Some("Is the collector running and reachable at collector_url?"),
+        );
     }
     if let Some(i) = e.status().and_then(|s| classify_status(s.as_u16())) {
         return i;
@@ -112,14 +124,24 @@ pub fn classify(err: &anyhow::Error) -> ErrorInfo {
     for cause in err.chain() {
         if let Some(z) = cause.downcast_ref::<ZzzError>() {
             return match z {
-                ZzzError::Usage(_) => info(exit::USAGE, "usage", Some("Run with --help for usage.")),
-                ZzzError::Config(_) => info(exit::AUTH_CONFIG, "config", None),
-                ZzzError::Unauthorized | ZzzError::Auth(_) => {
-                    info(exit::AUTH_CONFIG, "auth", Some("Check API keys / S3 credentials."))
+                ZzzError::Usage(_) => {
+                    info(exit::USAGE, "usage", Some("Run with --help for usage."))
                 }
+                ZzzError::Config(_) => info(exit::AUTH_CONFIG, "config", None),
+                ZzzError::Unauthorized | ZzzError::Auth(_) => info(
+                    exit::AUTH_CONFIG,
+                    "auth",
+                    Some("Check API keys / S3 credentials."),
+                ),
                 ZzzError::NotFound(_) => info(exit::NOT_FOUND, "not_found", None),
-                ZzzError::RateLimited(_) => info(exit::RATE_LIMITED, "rate_limited", Some("Retry later.")),
-                ZzzError::Network(_) => info(exit::NETWORK, "network", Some("Check connectivity and endpoint URLs.")),
+                ZzzError::RateLimited(_) => {
+                    info(exit::RATE_LIMITED, "rate_limited", Some("Retry later."))
+                }
+                ZzzError::Network(_) => info(
+                    exit::NETWORK,
+                    "network",
+                    Some("Check connectivity and endpoint URLs."),
+                ),
                 ZzzError::Http(e) => classify_reqwest(e),
                 ZzzError::NotImplemented(_) => info(exit::GENERAL, "not_implemented", None),
                 ZzzError::Database(_) => info(exit::GENERAL, "database", None),
@@ -155,7 +177,10 @@ mod tests {
         assert_eq!(c(ZzzError::NotFound("x".into())).exit_code, 4);
         assert_eq!(c(ZzzError::RateLimited("x".into())).exit_code, 5);
         assert_eq!(c(ZzzError::Network("x".into())).exit_code, 6);
-        assert_eq!(c(ZzzError::NotImplemented("x".into())).code, "not_implemented");
+        assert_eq!(
+            c(ZzzError::NotImplemented("x".into())).code,
+            "not_implemented"
+        );
         assert_eq!(c(ZzzError::S3("x".into())).exit_code, 1);
         assert_eq!(classify(&anyhow::anyhow!("plain")).exit_code, 1);
     }

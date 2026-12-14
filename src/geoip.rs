@@ -29,7 +29,7 @@ impl GeoIpLookup {
                 return GeoResult {
                     country_code: None,
                     city: None,
-                }
+                };
             }
         };
 

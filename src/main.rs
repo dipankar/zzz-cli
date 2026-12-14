@@ -61,14 +61,18 @@ fn main() -> ExitCode {
 /// `--format`/`ZZZ_FORMAT` > `settings.output_format` in ~/.zzz/config.toml >
 /// table on a terminal, JSON otherwise.
 fn resolve_format(flag: Option<OutputFormat>) -> OutputFormat {
-    flag.or_else(|| config::load_cli_config().ok().and_then(|c| c.settings.output_format))
-        .unwrap_or_else(|| {
-            if std::io::stdout().is_terminal() {
-                OutputFormat::Table
-            } else {
-                OutputFormat::Json
-            }
-        })
+    flag.or_else(|| {
+        config::load_cli_config()
+            .ok()
+            .and_then(|c| c.settings.output_format)
+    })
+    .unwrap_or_else(|| {
+        if std::io::stdout().is_terminal() {
+            OutputFormat::Table
+        } else {
+            OutputFormat::Json
+        }
+    })
 }
 
 /// Print the error on stderr (one JSON object in JSON mode) and return the
@@ -94,13 +98,32 @@ async fn run(cli: Cli, format: OutputFormat) -> Result<()> {
     let site = cli.site.as_deref();
 
     match cli.command {
-        Commands::Serve(args) => {
-            commands::serve::run(args.config).await
-        }
+        Commands::Serve(args) => commands::serve::run(args.config).await,
 
         Commands::Site(args) => match args.command {
-            SiteCommands::Add { alias, name, domain, collector_url, api_key, s3_bucket, s3_region, s3_prefix, s3_endpoint } => {
-                commands::site::add(&alias, &name, &domain, &collector_url, &api_key, &s3_bucket, &s3_region, &s3_prefix, s3_endpoint.as_deref()).await
+            SiteCommands::Add {
+                alias,
+                name,
+                domain,
+                collector_url,
+                api_key,
+                s3_bucket,
+                s3_region,
+                s3_prefix,
+                s3_endpoint,
+            } => {
+                commands::site::add(
+                    &alias,
+                    &name,
+                    &domain,
+                    &collector_url,
+                    &api_key,
+                    &s3_bucket,
+                    &s3_region,
+                    &s3_prefix,
+                    s3_endpoint.as_deref(),
+                )
+                .await
             }
             SiteCommands::Remove { alias } => commands::site::remove(&alias).await,
             SiteCommands::List => commands::site::list(format).await,
@@ -130,9 +153,7 @@ async fn run(cli: Cli, format: OutputFormat) -> Result<()> {
             AnalyticsCommands::Query { json } => {
                 commands::analytics::query(site, &json, format).await
             }
-            AnalyticsCommands::Sql { sql } => {
-                commands::analytics::sql(site, &sql, format).await
-            }
+            AnalyticsCommands::Sql { sql } => commands::analytics::sql(site, &sql, format).await,
             AnalyticsCommands::Pull { range: _ } => {
                 crate::commands::not_implemented("Analytics pull")
             }
@@ -151,13 +172,17 @@ async fn run(cli: Cli, format: OutputFormat) -> Result<()> {
         },
 
         Commands::Bing(args) => match args.command {
-            BingCommands::Overview { range } => commands::bing::overview(site, &range, format).await,
+            BingCommands::Overview { range } => {
+                commands::bing::overview(site, &range, format).await
+            }
             BingCommands::Pages { range } => commands::bing::pages(site, &range, format).await,
             BingCommands::Pull { range } => commands::bing::pull(site, &range).await,
         },
 
         Commands::Combine(args) => match args.command {
-            CombineCommands::Pages { range } => commands::combine::pages(site, &range, format).await,
+            CombineCommands::Pages { range } => {
+                commands::combine::pages(site, &range, format).await
+            }
             CombineCommands::Overview { range } => {
                 commands::combine::overview(site, &range, format).await
             }
@@ -175,9 +200,11 @@ async fn run(cli: Cli, format: OutputFormat) -> Result<()> {
         },
 
         Commands::Insights(args) => match args.command {
-            InsightsCommands::TopContent { range, limit, compare } => {
-                commands::insights::top_content(site, &range, limit, compare, format).await
-            }
+            InsightsCommands::TopContent {
+                range,
+                limit,
+                compare,
+            } => commands::insights::top_content(site, &range, limit, compare, format).await,
             InsightsCommands::Underperforming { range, limit } => {
                 commands::insights::underperforming(site, &range, limit, format).await
             }
@@ -199,9 +226,11 @@ async fn run(cli: Cli, format: OutputFormat) -> Result<()> {
             InsightsCommands::CrawlHealth { range, limit } => {
                 commands::insights::crawl_health(site, &range, limit, format).await
             }
-            InsightsCommands::Compare { current, previous, limit } => {
-                commands::insights::compare(site, &current, &previous, limit, format).await
-            }
+            InsightsCommands::Compare {
+                current,
+                previous,
+                limit,
+            } => commands::insights::compare(site, &current, &previous, limit, format).await,
         },
 
         Commands::Schema(args) => match args.command {
@@ -212,15 +241,15 @@ async fn run(cli: Cli, format: OutputFormat) -> Result<()> {
             SchemaCommands::Commands => commands::schema::commands(format).await,
         },
 
-        Commands::Sync(args) => {
-            commands::sync::run(site, format, args.force).await
-        }
+        Commands::Sync(args) => commands::sync::run(site, format, args.force).await,
 
         Commands::Ingest(args) => {
             if args.watch {
-                commands::ingest::watch(&args.logfile, args.log_format, &args.site_id, &args.config).await
+                commands::ingest::watch(&args.logfile, args.log_format, &args.site_id, &args.config)
+                    .await
             } else {
-                commands::ingest::run(&args.logfile, args.log_format, &args.site_id, &args.config).await
+                commands::ingest::run(&args.logfile, args.log_format, &args.site_id, &args.config)
+                    .await
             }
         }
 
@@ -231,8 +260,19 @@ async fn run(cli: Cli, format: OutputFormat) -> Result<()> {
             DataCommands::Archive { partition } => commands::data::archive(site, &partition).await,
             DataCommands::Restore { partition } => commands::data::restore(site, &partition).await,
             DataCommands::Delete { partition } => commands::data::delete(site, &partition).await,
-            DataCommands::Erase { ip_hash, session_id, confirm } => {
-                commands::data::erase(site, ip_hash.as_deref(), session_id.as_deref(), confirm, format).await
+            DataCommands::Erase {
+                ip_hash,
+                session_id,
+                confirm,
+            } => {
+                commands::data::erase(
+                    site,
+                    ip_hash.as_deref(),
+                    session_id.as_deref(),
+                    confirm,
+                    format,
+                )
+                .await
             }
         },
 
@@ -243,7 +283,8 @@ async fn run(cli: Cli, format: OutputFormat) -> Result<()> {
         },
 
         Commands::Export(args) => {
-            commands::export::run(site, args.source.as_deref(), format, args.output.as_deref()).await
+            commands::export::run(site, args.source.as_deref(), format, args.output.as_deref())
+                .await
         }
     }
 }
