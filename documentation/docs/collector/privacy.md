@@ -18,9 +18,13 @@ Check the guidance of your data-protection authority (for example the French CNI
 
 ```
 IP: 203.0.113.42
-Day 1 hash: sha256("203.0.113.42:2026-04-05") → a3f2b8c9...
-Day 2 hash: sha256("203.0.113.42:2026-04-06") → 7e1d4a2f...
+Day 1 hash: sha256(key || "2026-04-05" || ":203.0.113.42") → a3f2b8c9...
+Day 2 hash: sha256(key || "2026-04-06" || ":203.0.113.42") → 7e1d4a2f...
 ```
+
+The hash is keyed with a secret: an unkeyed hash of an IPv4 address can be reversed by hashing all ~4 billion addresses. Set the key with `[consent].ip_salt`; if it is unset, the collector generates a random key at startup and keeps it only in memory, so hashes also change whenever the collector restarts. Use the same `ip_salt` for `zzz serve` and `zzz ingest` if you want their hashes to match.
+
+The client IP is taken from `X-Forwarded-For`, `X-Real-IP` or `CF-Connecting-IP` (first match), falling back to the TCP peer address. These headers can be set by clients, so run the collector behind a proxy that overwrites them.
 
 Same IP, different hash each day. Unique visitor counting works within a day but not across days.
 
@@ -29,7 +33,8 @@ Configure in `zzz.toml`:
 ```toml
 [consent]
 mode = "exempt"
-daily_salt = true    # set to false for persistent hashing
+daily_salt = true    # set to false for hashes that stay stable across days
+# ip_salt = "long-random-secret"
 ```
 
 ## Consent Modes
@@ -84,7 +89,7 @@ Configure in `zzz.toml`:
 mmdb_path = "/path/to/GeoLite2-City.mmdb"
 ```
 
-GeoIP lookup happens *before* IP hashing, so the raw IP is never stored. Both country and city are captured when the .mmdb is configured.
+GeoIP lookup happens *before* IP hashing, in memory; the raw IP is never stored or logged. Only the ISO country code and the English city name are kept when the .mmdb is configured.
 
 ## Data Erasure (Right to Erasure)
 

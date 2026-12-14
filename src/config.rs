@@ -84,6 +84,8 @@ fn default_data_dir() -> String {
 pub struct AuthConfig {
     #[serde(default)]
     pub keys: Vec<String>,
+    /// Require a Bearer API key on the public ingestion endpoints
+    /// (for server-to-server ingestion; analytics.js cannot send one).
     #[serde(default)]
     pub ingest_requires_auth: bool,
 }
@@ -233,6 +235,10 @@ pub struct ConsentConfig {
     /// Use daily-rotating salt for ip_hash (true = GDPR-exempt, false = persistent hash)
     #[serde(default = "default_daily_salt")]
     pub daily_salt: bool,
+    /// Secret key mixed into every ip_hash. Keep it private. If unset, a
+    /// random key is generated at startup (hashes then change on restart).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ip_salt: Option<String>,
 }
 
 impl Default for ConsentConfig {
@@ -240,6 +246,7 @@ impl Default for ConsentConfig {
         Self {
             mode: default_consent_mode(),
             daily_salt: default_daily_salt(),
+            ip_salt: None,
         }
     }
 }
@@ -293,6 +300,54 @@ pub fn save_cli_config(config: &CliConfig) -> crate::error::Result<()> {
     let content = toml::to_string_pretty(config).map_err(|e| {
         crate::error::ZzzError::Config(format!("Failed to serialize config: {}", e))
     })?;
-    std::fs::write(&config_path, content)?;
+    write_private(&config_path, content.as_bytes())?;
     Ok(())
+}
+
+/// Write a file readable only by the owner (0600 on Unix): the CLI config
+/// holds collector API keys and may hold S3 credentials.
+pub fn write_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    let tmp = path.with_extension("tmp");
+    {
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        let mut f = opts.open(&tmp)?;
+        std::io::Write::write_all(&mut f, data)?;
+        f.sync_all()?;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
+    }
+    std::fs::rename(&tmp, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn write_private_sets_0600() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("config.toml");
+        std::fs::write(&p, "old").unwrap();
+        write_private(&p, b"new").unwrap();
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "new");
+        assert_eq!(std::fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+
+    #[test]
+    fn consent_ip_salt_is_optional() {
+        let c: CollectorConfig = toml::from_str("[lifecycle.s3]\nbucket = \"b\"\n").unwrap();
+        assert!(c.consent.ip_salt.is_none());
+        assert!(c.consent.daily_salt);
+    }
 }

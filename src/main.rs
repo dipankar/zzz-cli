@@ -16,6 +16,7 @@ mod ingest;
 mod lifecycle;
 mod models;
 mod output;
+mod privacy;
 mod query;
 mod server;
 mod storage;

@@ -7,6 +7,7 @@ use crate::config::load_collector_config;
 use crate::db::connection::AnalyticsDb;
 use crate::geoip::GeoIpLookup;
 use crate::ingest::parser::{self, LogFormat};
+use crate::privacy::IpHasher;
 
 /// Load GeoIP from config if configured
 fn load_geoip(config: &crate::config::CollectorConfig) -> Option<GeoIpLookup> {
@@ -37,7 +38,12 @@ pub async fn run(
     let db = AnalyticsDb::open(&db_path)?;
     let repo = db.repository();
     let geoip = load_geoip(&config);
-    let daily_salt = config.consent.daily_salt;
+    let (hasher, generated) = IpHasher::from_config(&config.consent);
+    if generated {
+        tracing::warn!(
+            "[consent].ip_salt is not set: using a random per-run key, so ip_hash values will not match other runs or the collector"
+        );
+    }
 
     let file = std::fs::File::open(logfile)?;
     let reader = BufReader::new(file);
@@ -58,7 +64,7 @@ pub async fn run(
             continue;
         }
 
-        match parser::parse_line(&line, format, site_id, geoip.as_ref(), daily_salt) {
+        match parser::parse_line(&line, format, site_id, geoip.as_ref(), &hasher) {
             Some(log) => {
                 if let Err(e) = repo.record_request(&log) {
                     tracing::warn!("Failed to ingest line: {}", e);
@@ -73,7 +79,7 @@ pub async fn run(
         }
     }
 
-    println!("Ingested {} lines, skipped {}", ingested, skipped);
+    eprintln!("Ingested {} lines, skipped {}", ingested, skipped);
     Ok(())
 }
 
@@ -90,7 +96,12 @@ pub async fn watch(
     let db = AnalyticsDb::open(&db_path)?;
     let repo = db.repository();
     let geoip = load_geoip(&config);
-    let daily_salt = config.consent.daily_salt;
+    let (hasher, generated) = IpHasher::from_config(&config.consent);
+    if generated {
+        tracing::warn!(
+            "[consent].ip_salt is not set: using a random per-run key, so ip_hash values will not match other runs or the collector"
+        );
+    }
 
     let mut file = std::fs::File::open(logfile)?;
     file.seek(SeekFrom::End(0))?;
@@ -112,7 +123,7 @@ pub async fn watch(
                 if trimmed.is_empty() {
                     continue;
                 }
-                if let Some(log) = parser::parse_line(trimmed, format, site_id, geoip.as_ref(), daily_salt) {
+                if let Some(log) = parser::parse_line(trimmed, format, site_id, geoip.as_ref(), &hasher) {
                     if let Err(e) = repo.record_request(&log) {
                         tracing::warn!("Failed to ingest line: {}", e);
                     } else {

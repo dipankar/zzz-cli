@@ -27,7 +27,9 @@ allowed_origins = ["https://example.com"]
 
 [consent]
 mode = "exempt"                    # exempt | strict | notice
-daily_salt = true                  # rotate ip_hash daily for GDPR
+daily_salt = true                  # mix the date into ip_hash so it rotates daily
+# ip_salt = "long-random-secret"   # secret key for ip_hash; if unset, a random
+#                                  # in-memory key is used (hashes change on restart)
 
 [lifecycle]
 flush_interval_secs = 300          # flush buffer to S3 every 5 min

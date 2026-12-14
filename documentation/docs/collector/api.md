@@ -4,7 +4,22 @@ All endpoints are served by the zzz collector (`zzz serve`).
 
 ## Public Endpoints (Ingestion)
 
-These endpoints receive tracking data. They do not require authentication by default (configurable via `ingest_requires_auth`).
+These endpoints receive tracking data. They do not require authentication by default; set `[auth].ingest_requires_auth = true` to require a `Bearer` key (for server-to-server senders; analytics.js cannot send one).
+
+The body is parsed as JSON whatever the `Content-Type` (so `navigator.sendBeacon`, which sends `text/plain`, works). Input is validated:
+
+| Field | Rule |
+|-------|------|
+| body | at most 64 KiB |
+| `site_id` | optional; letters, digits and `. - _ : [ ]`, at most 253 chars (lower-cased) |
+| `session_id` | 1-128 visible ASCII characters |
+| `page_path` | 1-2048 characters, no control characters |
+| `event_type` | one of `pageview`, `scroll_depth`, `time_on_page`, `link_click`, `external_click`, `element_visible` |
+| `event_data` | at most 8 KiB of JSON |
+| `form_id` (path) | letters, digits and `. - _`, at most 128 chars |
+| `form_data` | a JSON object, at most 32 KiB |
+
+Invalid requests get `400 Bad Request` with `{"error": {"code": "invalid_request", "message": "..."}}`.
 
 ### POST /api/analytics/pageview
 

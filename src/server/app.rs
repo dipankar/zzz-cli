@@ -1,23 +1,35 @@
 use axum::{
+    Router,
+    extract::DefaultBodyLimit,
     middleware,
     routing::{get, post},
-    Router,
 };
 use tower_http::{compression::CompressionLayer, trace::TraceLayer};
 
 use super::middleware::cors::build_cors_layer;
 use super::routes;
 use super::state::AppState;
+use super::validate::MAX_INGEST_BODY_BYTES;
 
 /// Create the Axum collector application
 pub fn create_app(state: AppState) -> Router {
     let cors_layer = build_cors_layer(&state.config.cors);
 
-    Router::new()
-        // Public ingestion endpoints
+    // Public ingestion endpoints (bounded body size; optionally behind an API key)
+    let mut ingest = Router::new()
         .route("/api/analytics/pageview", post(routes::ingest::record_pageview))
         .route("/api/analytics/event", post(routes::ingest::record_event))
         .route("/api/forms/{form_id}", post(routes::ingest::submit_form))
+        .layer(DefaultBodyLimit::max(MAX_INGEST_BODY_BYTES));
+    if state.config.auth.ingest_requires_auth {
+        ingest = ingest.layer(middleware::from_fn_with_state(
+            state.clone(),
+            super::middleware::auth::require_api_key,
+        ));
+    }
+
+    Router::new()
+        .merge(ingest)
         // Serve analytics.js snippet
         .route("/analytics.js", get(routes::snippet::serve_analytics_js))
         // Authenticated API

@@ -1,15 +1,17 @@
 use std::time::Instant;
 
+use std::net::SocketAddr;
+
 use axum::{
-    extract::{Request, State},
+    extract::{ConnectInfo, Request, State},
     middleware::Next,
     response::Response,
 };
-use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::models::analytics::{DeviceType, RequestLog};
 use crate::server::state::AppState;
+use crate::server::validate::{MAX_HEADER_VALUE_LEN, site_id_from_header, truncate};
 
 /// Middleware that logs every request to DuckDB
 pub async fn log_request(
@@ -22,30 +24,39 @@ pub async fn log_request(
     // Extract request info before passing to handler
     let method = request.method().to_string();
     let path = request.uri().path().to_string();
-    let query_string = request.uri().query().map(|q| q.to_string());
+    let query_string = request
+        .uri()
+        .query()
+        .map(|q| truncate(q.to_string(), MAX_HEADER_VALUE_LEN));
     let headers = request.headers().clone();
 
+    // Client IP: first proxy header (X-Forwarded-For, X-Real-IP,
+    // CF-Connecting-IP), else the TCP peer address. Used only transiently for
+    // GeoIP and then hashed; never stored.
+    let peer_ip = request
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|c| c.0.ip().to_string());
     let ip = headers
         .get("x-forwarded-for")
         .or_else(|| headers.get("x-real-ip"))
         .or_else(|| headers.get("cf-connecting-ip"))
         .and_then(|h| h.to_str().ok())
-        .unwrap_or("unknown")
-        .split(',')
-        .next()
-        .unwrap_or("unknown")
-        .trim()
-        .to_string();
+        .and_then(|v| v.split(',').next())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .or(peer_ip)
+        .unwrap_or_else(|| "unknown".to_string());
 
     let user_agent = headers
         .get("user-agent")
         .and_then(|h| h.to_str().ok())
-        .map(|s| s.to_string());
+        .map(|s| truncate(s.to_string(), MAX_HEADER_VALUE_LEN));
 
     let referrer = headers
         .get("referer")
         .and_then(|h| h.to_str().ok())
-        .map(|s| s.to_string());
+        .map(|s| truncate(s.to_string(), MAX_HEADER_VALUE_LEN));
 
     let origin = headers
         .get("origin")
@@ -70,12 +81,12 @@ pub async fn log_request(
     let elapsed = start.elapsed();
     let status = response.status().as_u16();
 
-    // Derive site_id from host or origin
+    // Derive site_id from Origin, else Host. Header values are untrusted, so
+    // anything that is not a plain hostname becomes "unknown".
     let site_id = origin
         .as_deref()
-        .or(host.as_deref())
-        .and_then(|h| url::Url::parse(h).ok().and_then(|u| u.host_str().map(|s| s.to_string())))
-        .or(host.clone())
+        .and_then(site_id_from_header)
+        .or_else(|| host.as_deref().and_then(site_id_from_header))
         .unwrap_or_else(|| "unknown".to_string());
 
     // GeoIP lookup (before hashing, using raw IP)
@@ -87,19 +98,9 @@ pub async fn log_request(
         (cdn_country_code, None)
     };
 
-    // Hash IP for privacy
-    // If daily_salt is enabled, add today's date to the hash input so the same IP
-    // produces a different hash each day (GDPR-exempt anonymization)
-    let ip_hash = if state.config.consent.daily_salt {
-        let salt = format!("{}:{}", ip, chrono::Utc::now().format("%Y-%m-%d"));
-        let mut hasher = Sha256::new();
-        hasher.update(salt.as_bytes());
-        format!("{:x}", hasher.finalize())
-    } else {
-        let mut hasher = Sha256::new();
-        hasher.update(ip.as_bytes());
-        format!("{:x}", hasher.finalize())
-    };
+    // Pseudonymise the IP with a keyed hash (daily-rotating if configured)
+    let ip_hash = state.ip_hasher.hash(&ip);
+    drop(ip);
 
     // Parse user agent
     let (browser, browser_version, os, os_version, device_type, is_bot) =
