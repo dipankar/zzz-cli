@@ -313,39 +313,45 @@ impl AnalyticsRepository {
         Ok(results)
     }
 
-    /// Execute a custom SQL query (read-only)
+    /// Execute a read-only SQL query and return the rows as JSON objects.
+    ///
+    /// The SQL is run as a subquery, `SELECT * FROM (<sql>) LIMIT <limit>`,
+    /// so it must be a single query expression (`SELECT`, `WITH`, `VALUES`).
+    /// Statements such as `INSERT`, `DROP`, `COPY`, `ATTACH`, `INSTALL`,
+    /// `LOAD`, `SET` or `PRAGMA` do not parse there. Before anything runs,
+    /// DuckDB's own parser must see exactly one `SELECT` statement
+    /// (`Connection::prepare` would otherwise execute every statement but the
+    /// last). File access from inside a query (`read_text`, `read_csv`, ...)
+    /// is blocked by the database's locked configuration
+    /// (`db::connection::lock_down`).
     pub fn query(&self, sql: &str, limit: usize) -> Result<Vec<serde_json::Value>> {
-        let sql_upper = sql.to_uppercase();
-        if sql_upper.contains("INSERT")
-            || sql_upper.contains("UPDATE")
-            || sql_upper.contains("DELETE")
-            || sql_upper.contains("DROP")
-            || sql_upper.contains("CREATE")
-            || sql_upper.contains("ALTER")
-        {
-            return Err(ZzzError::Query(
-                "Only SELECT queries are allowed".to_string(),
-            ));
+        self.query_with_params(sql, &[], limit)
+    }
+
+    /// Like [`AnalyticsRepository::query`], with `?` placeholders bound to
+    /// `params` in order.
+    pub fn query_with_params(
+        &self,
+        sql: &str,
+        params: &[String],
+        limit: usize,
+    ) -> Result<Vec<serde_json::Value>> {
+        let body = sql.trim_end_matches(|c: char| c == ';' || c.is_whitespace());
+        if body.trim().is_empty() {
+            return Err(ZzzError::Query("Empty query".to_string()));
         }
+        // Newlines keep a trailing `--` comment from swallowing the wrapper.
+        let wrapped = format!("SELECT * FROM (\n{body}\n) AS zzz_query LIMIT {limit}");
 
         let conn = self.lock_conn()?;
-        let limited_sql = if sql_upper.contains("LIMIT") {
-            sql.to_string()
-        } else {
-            format!("{} LIMIT {}", sql, limit)
-        };
+        ensure_single_select(&conn, &wrapped)?;
+        let mut stmt = conn.prepare(&wrapped).map_err(|e| {
+            ZzzError::Query(format!("Only a single read-only query is allowed: {e}"))
+        })?;
+        let mut rows = stmt.query(duckdb::params_from_iter(params.iter()))?;
+        // Column names are only known once the statement has run.
+        let column_names: Vec<String> = rows.as_ref().map(|s| s.column_names()).unwrap_or_default();
 
-        let mut stmt = conn.prepare(&limited_sql)?;
-        let column_count = stmt.column_count();
-        let column_names: Vec<String> = (0..column_count)
-            .map(|i| {
-                stmt.column_name(i)
-                    .map(|s| s.to_string())
-                    .unwrap_or_default()
-            })
-            .collect();
-
-        let mut rows = stmt.query([])?;
         let mut results = Vec::new();
 
         while let Some(row) = rows.next()? {
@@ -375,5 +381,182 @@ impl AnalyticsRepository {
         self.conn
             .lock()
             .map_err(|e| ZzzError::Database(duckdb::Error::InvalidParameterName(e.to_string())))
+    }
+}
+
+/// Reject `sql` unless DuckDB parses it as exactly one `SELECT` statement.
+///
+/// `json_serialize_sql` runs DuckDB's parser without executing anything (the
+/// SQL is a bound value here) and only serializes `SELECT` statements.
+fn ensure_single_select(conn: &Connection, sql: &str) -> Result<()> {
+    let parsed: String = conn.query_row("SELECT json_serialize_sql(?::VARCHAR)", [sql], |row| {
+        row.get(0)
+    })?;
+    let parsed: serde_json::Value = serde_json::from_str(&parsed)?;
+    let statements = parsed["statements"].as_array().map_or(0, Vec::len);
+    if parsed["error"].as_bool() != Some(false) || statements != 1 {
+        let reason = parsed["error_message"]
+            .as_str()
+            .unwrap_or("more than one statement");
+        return Err(ZzzError::Query(format!(
+            "Only a single read-only query is allowed: {reason}"
+        )));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::db::connection::AnalyticsDb;
+    use crate::db::query_engine::build_query;
+    use crate::models::query::QueryRequest;
+
+    /// A locked-down database with two page views on example.com.
+    fn db() -> AnalyticsDb {
+        let db = AnalyticsDb::in_memory().unwrap();
+        db.connection()
+            .lock()
+            .unwrap()
+            .execute_batch(
+                "INSERT INTO request_logs (id, site_id, timestamp, path, ip_hash, is_bot, status_code)
+                 VALUES (uuid(), 'example.com', TIMESTAMPTZ '2026-03-01 10:00:00+00', '/', 'h1', false, 200),
+                        (uuid(), 'example.com', TIMESTAMPTZ '2026-03-02 10:00:00+00', '/a', 'h2', false, 200);",
+            )
+            .unwrap();
+        db
+    }
+
+    #[test]
+    fn sql_endpoint_rejects_file_extension_and_write_access() {
+        let db = db();
+        let repo = db.repository();
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("x.csv");
+        let other = dir.path().join("other.duckdb");
+        let attempts = [
+            "SELECT * FROM read_text('/etc/passwd')".to_string(),
+            "SELECT * FROM read_csv('/etc/passwd')".to_string(),
+            "SELECT * FROM glob('/etc/*')".to_string(),
+            "COPY (SELECT 1) TO '/tmp/x'".to_string(),
+            format!("COPY (SELECT 1) TO '{}'", out.display()),
+            format!("SELECT 1; COPY (SELECT 1) TO '{}'", out.display()),
+            format!(
+                "SELECT 1) t; COPY (SELECT 1) TO '{}'; SELECT * FROM (SELECT 1",
+                out.display()
+            ),
+            format!("ATTACH '{}' AS other", other.display()),
+            "SELECT 1) t; DELETE FROM request_logs; SELECT * FROM (SELECT 1".to_string(),
+            "SELECT 1) t; DROP TABLE request_logs; SELECT * FROM (SELECT 1".to_string(),
+            "SELECT 1) t; SET threads = 1; SELECT * FROM (SELECT 1".to_string(),
+            "INSTALL httpfs".to_string(),
+            "LOAD httpfs".to_string(),
+            "SET enable_external_access = true".to_string(),
+            "SET lock_configuration = false".to_string(),
+            "PRAGMA enable_external_access".to_string(),
+            "DELETE FROM request_logs".to_string(),
+            "DROP TABLE request_logs".to_string(),
+            "TRUNCATE request_logs".to_string(),
+            "  ;  ".to_string(),
+        ];
+        for sql in &attempts {
+            assert!(repo.query(sql, 10).is_err(), "accepted: {sql}");
+        }
+        assert!(!out.exists());
+        assert!(!other.exists());
+        let rows = repo
+            .query("SELECT COUNT(*) AS n FROM request_logs", 10)
+            .unwrap();
+        assert_eq!(rows[0]["n"], 2);
+    }
+
+    /// The lock holds at the engine level too, not just in `query()`.
+    #[test]
+    fn connection_configuration_is_locked() {
+        let db = db();
+        let conn = db.connection();
+        let conn = conn.lock().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("x.parquet");
+        for sql in [
+            "SELECT * FROM read_text('/etc/passwd')".to_string(),
+            format!("COPY (SELECT 1) TO '{}'", out.display()),
+            format!(
+                "ATTACH '{}' AS other",
+                dir.path().join("o.duckdb").display()
+            ),
+            "INSTALL httpfs".to_string(),
+            format!(
+                "LOAD '{}'",
+                dir.path().join("evil.duckdb_extension").display()
+            ),
+            "SET enable_external_access = true".to_string(),
+            "SET autoload_known_extensions = true".to_string(),
+            "SET allowed_directories = ['/']".to_string(),
+            "RESET lock_configuration".to_string(),
+        ] {
+            assert!(conn.execute_batch(&sql).is_err(), "accepted: {sql}");
+        }
+        assert!(!out.exists());
+    }
+
+    #[test]
+    fn normal_queries_still_work() {
+        let db = db();
+        let repo = db.repository();
+
+        let rows = repo
+            .query(
+                "SELECT path, COUNT(*) AS views FROM request_logs GROUP BY path ORDER BY path;",
+                10,
+            )
+            .unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0]["path"], "/");
+        assert_eq!(rows[0]["views"], 1);
+
+        // The limit caps the result; trailing comments are fine; column
+        // names that contain keywords (updated_at) are not rejected.
+        let rows = repo
+            .query("SELECT 1 AS updated_at FROM request_logs -- note", 1)
+            .unwrap();
+        assert_eq!(rows.len(), 1);
+        let rows = repo
+            .query(
+                "WITH t AS (SELECT path FROM request_logs) SELECT * FROM t LIMIT 5",
+                10,
+            )
+            .unwrap();
+        assert_eq!(rows.len(), 2);
+
+        let rows = repo
+            .query_with_params(
+                "SELECT COUNT(*) AS n FROM request_logs WHERE site_id = ?",
+                &["example.com".to_string()],
+                10,
+            )
+            .unwrap();
+        assert_eq!(rows[0]["n"], 2);
+    }
+
+    #[test]
+    fn structured_queries_run_with_bound_parameters() {
+        let db = db();
+        let req: QueryRequest = serde_json::from_value(serde_json::json!({
+            "site_id": "example.com",
+            "date_range": { "start": "2026-03-01", "end": "2026-03-31" },
+            "dimensions": ["page"],
+            "metrics": ["views", "unique_visitors"],
+            "filters": [{ "dimension": "page", "operator": "contains", "value": "a" }],
+            "order_by": [{ "field": "views", "direction": "desc" }],
+        }))
+        .unwrap();
+        let built = build_query(&req).unwrap();
+        let rows = db
+            .repository()
+            .query_with_params(&built.sql, &built.params, req.limit)
+            .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["page"], "/a");
+        assert_eq!(rows[0]["views"], 1);
     }
 }

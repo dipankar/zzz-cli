@@ -22,7 +22,8 @@ impl LocalAnalyticsClient {
             anyhow::bail!("No local data for site '{}'. Run `zzz sync` first.", alias);
         }
 
-        let db = AnalyticsDb::open(&db_path)?;
+        // Locked down: `zzz analytics sql` must not reach other files.
+        let db = AnalyticsDb::open_for_queries(&db_path)?;
         Ok(Self {
             db,
             site_id: site_id.to_string(),
@@ -38,9 +39,9 @@ impl LocalAnalyticsClient {
 
     pub fn query(&self, req: &serde_json::Value) -> Result<serde_json::Value> {
         let req: QueryRequest = serde_json::from_value(req.clone())?;
-        let sql = query_engine::build_query(&req)?;
+        let built = query_engine::build_query(&req)?;
         let repo = self.db.repository();
-        let rows = repo.query(&sql, req.limit)?;
+        let rows = repo.query_with_params(&built.sql, &built.params, req.limit)?;
         Ok(serde_json::json!({
             "rows": rows,
             "total_rows": rows.len(),

@@ -52,9 +52,11 @@ The tracking script uses `sessionStorage` only. No cookies are set, no data pers
 
 ## SQL Injection Protection
 
-The `/api/v1/analytics/sql` endpoint validates that queries are read-only. The following keywords are rejected: `INSERT`, `UPDATE`, `DELETE`, `DROP`, `CREATE`, `ALTER`.
+The `/api/v1/analytics/sql` endpoint runs each request as a single read-only query: the SQL is wrapped as a subquery, so statements such as `INSERT`, `DELETE`, `DROP`, `COPY`, `ATTACH`, `INSTALL`, `LOAD` and `SET` are rejected, as is more than one statement.
 
-The structured query endpoint (`/api/v1/analytics/query`) builds SQL programmatically and does not accept raw SQL input.
+The database it queries is locked down: external access is disabled (no `read_text`, `read_csv` or other file reads, no file writes, no `ATTACH`), extensions cannot be installed or loaded, and the configuration is locked so a query cannot change these settings. The collector's own spool directory is the only path the buffer database can write to.
+
+The structured query endpoint (`/api/v1/analytics/query`) builds SQL programmatically and does not accept raw SQL input. Dates must be `YYYY-MM-DD` or RFC 3339 timestamps, `order_by` fields must be one of the selected dimensions or metrics, and dates, site IDs and filter values are passed as bound parameters.
 
 ## Recommendations
 

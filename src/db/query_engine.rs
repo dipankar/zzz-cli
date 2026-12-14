@@ -1,8 +1,21 @@
+use chrono::{DateTime, NaiveDate, NaiveDateTime};
+
 use crate::error::{Result, ZzzError};
 use crate::models::query::*;
 
+/// SQL built from a [`QueryRequest`]: caller-supplied values (dates, site,
+/// filter values) are `?` placeholders, bound from `params` in order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BuiltQuery {
+    pub sql: String,
+    pub params: Vec<String>,
+}
+
 /// Build a DuckDB SQL query from a structured QueryRequest
-pub fn build_query(req: &QueryRequest) -> Result<String> {
+pub fn build_query(req: &QueryRequest) -> Result<BuiltQuery> {
+    let start = parse_date_bound(&req.date_range.start)?;
+    let end = parse_date_bound(&req.date_range.end)?;
+    let mut params: Vec<String> = Vec::new();
     let mut select_parts: Vec<String> = Vec::new();
     let mut group_by_parts: Vec<String> = Vec::new();
 
@@ -18,7 +31,9 @@ pub fn build_query(req: &QueryRequest) -> Result<String> {
     };
 
     // Build dimension columns
+    let mut aliases: Vec<&str> = Vec::new();
     for dim in &req.dimensions {
+        aliases.push(dimension_alias(dim));
         let col = dimension_to_sql(dim, prefix);
         select_parts.push(format!("{} AS {}", col, dimension_alias(dim)));
         group_by_parts.push(col);
@@ -27,6 +42,7 @@ pub fn build_query(req: &QueryRequest) -> Result<String> {
     // Build metric columns
     for metric in &req.metrics {
         select_parts.push(metric_to_sql(metric, needs_engagement, needs_forms));
+        aliases.push(metric_alias(metric));
     }
 
     if select_parts.is_empty() {
@@ -38,8 +54,9 @@ pub fn build_query(req: &QueryRequest) -> Result<String> {
         needs_sessions,
         needs_engagement,
         needs_forms,
-        &req.date_range,
+        (start.as_str(), end.as_str()),
         req.site_id.as_deref(),
+        &mut params,
     );
 
     // WHERE clause
@@ -49,18 +66,18 @@ pub fn build_query(req: &QueryRequest) -> Result<String> {
         "timestamp".to_string()
     };
 
-    let mut where_parts = vec![format!(
-        "{} BETWEEN '{}' AND '{}'",
-        ts_col, req.date_range.start, req.date_range.end
-    )];
+    let mut where_parts = vec![format!("{} BETWEEN ? AND ?", ts_col)];
+    params.push(start.clone());
+    params.push(end.clone());
 
     if let Some(site_id) = &req.site_id {
-        let site_col = format!("{}site_id", prefix);
-        where_parts.push(format!("{} = '{}'", site_col, site_id.replace('\'', "''")));
+        where_parts.push(format!("{}site_id = ?", prefix));
+        params.push(site_id.clone());
     }
 
     for filter in &req.filters {
         where_parts.push(filter_to_sql(filter, prefix));
+        params.push(filter.value.clone());
     }
 
     let where_clause = where_parts.join(" AND ");
@@ -72,21 +89,28 @@ pub fn build_query(req: &QueryRequest) -> Result<String> {
         format!("GROUP BY {}", group_by_parts.join(", "))
     };
 
-    // ORDER BY
+    // ORDER BY: only the aliases of the selected dimensions and metrics.
     let order_by = if req.order_by.is_empty() {
         String::new()
     } else {
-        let parts: Vec<String> = req
+        let parts = req
             .order_by
             .iter()
             .map(|o| {
+                let field = aliases.iter().find(|a| **a == o.field).ok_or_else(|| {
+                    ZzzError::Query(format!(
+                        "Cannot order by '{}': use one of the selected fields ({})",
+                        o.field,
+                        aliases.join(", ")
+                    ))
+                })?;
                 let dir = match o.direction {
                     SortDirection::Asc => "ASC",
                     SortDirection::Desc => "DESC",
                 };
-                format!("{} {}", o.field, dir)
+                Ok(format!("{} {}", field, dir))
             })
-            .collect();
+            .collect::<Result<Vec<String>>>()?;
         format!("ORDER BY {}", parts.join(", "))
     };
 
@@ -101,7 +125,43 @@ pub fn build_query(req: &QueryRequest) -> Result<String> {
         req.offset,
     );
 
-    Ok(sql)
+    Ok(BuiltQuery { sql, params })
+}
+
+/// Validate a date-range bound strictly and return it in canonical form.
+///
+/// Accepts `YYYY-MM-DD`, RFC 3339 (`2026-04-06T10:15:00Z`) and
+/// `YYYY-MM-DD HH:MM:SS` / `YYYY-MM-DDTHH:MM:SS`.
+fn parse_date_bound(s: &str) -> Result<String> {
+    if let Ok(d) = NaiveDate::parse_from_str(s, "%Y-%m-%d") {
+        return Ok(d.format("%Y-%m-%d").to_string());
+    }
+    if let Ok(dt) = DateTime::parse_from_rfc3339(s) {
+        return Ok(dt.to_rfc3339());
+    }
+    for fmt in ["%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S"] {
+        if let Ok(dt) = NaiveDateTime::parse_from_str(s, fmt) {
+            return Ok(dt.format("%Y-%m-%d %H:%M:%S").to_string());
+        }
+    }
+    Err(ZzzError::Query(format!(
+        "Invalid date '{s}': use YYYY-MM-DD or an RFC 3339 timestamp"
+    )))
+}
+
+fn metric_alias(metric: &Metric) -> &'static str {
+    match metric {
+        Metric::Views => "views",
+        Metric::UniqueVisitors => "unique_visitors",
+        Metric::Sessions => "sessions",
+        Metric::AvgSessionDuration => "avg_session_duration",
+        Metric::BounceRate => "bounce_rate",
+        Metric::PagesPerSession => "pages_per_session",
+        Metric::AvgTimeOnPage => "avg_time_on_page",
+        Metric::AvgScrollDepth => "avg_scroll_depth",
+        Metric::FormSubmissions => "form_submissions",
+        Metric::AvgResponseTime => "avg_response_time",
+    }
 }
 
 fn dimension_to_sql(dim: &Dimension, prefix: &str) -> String {
@@ -211,8 +271,9 @@ fn build_from_clause(
     needs_sessions: bool,
     needs_engagement: bool,
     needs_forms: bool,
-    date_range: &DateRange,
+    (start, end): (&str, &str),
     site_id: Option<&str>,
+    params: &mut Vec<String>,
 ) -> String {
     if needs_sessions {
         return "sessions".to_string();
@@ -222,47 +283,134 @@ fn build_from_clause(
         return "request_logs".to_string();
     }
 
-    let site_filter = site_id
-        .map(|s| format!(" AND ee.site_id = '{}'", s.replace('\'', "''")))
-        .unwrap_or_default();
-
-    let site_filter_fs = site_id
-        .map(|s| format!(" AND fs.site_id = '{}'", s.replace('\'', "''")))
-        .unwrap_or_default();
-
     let mut from = "request_logs r".to_string();
+    let mut join = |table: &str, alias: &str| {
+        from.push_str(&format!(
+            " LEFT JOIN {table} {alias} \
+             ON r.path = {alias}.page_path AND r.site_id = {alias}.site_id \
+             AND {alias}.timestamp BETWEEN ? AND ?"
+        ));
+        params.push(start.to_string());
+        params.push(end.to_string());
+        if let Some(site_id) = site_id {
+            from.push_str(&format!(" AND {alias}.site_id = ?"));
+            params.push(site_id.to_string());
+        }
+    };
 
     if needs_engagement {
-        from.push_str(&format!(
-            " LEFT JOIN engagement_events ee \
-             ON r.path = ee.page_path AND r.site_id = ee.site_id \
-             AND ee.timestamp BETWEEN '{}' AND '{}'{}",
-            date_range.start, date_range.end, site_filter
-        ));
+        join("engagement_events", "ee");
     }
 
     if needs_forms {
-        from.push_str(&format!(
-            " LEFT JOIN form_submissions fs \
-             ON r.path = fs.page_path AND r.site_id = fs.site_id \
-             AND fs.timestamp BETWEEN '{}' AND '{}'{}",
-            date_range.start, date_range.end, site_filter_fs
-        ));
+        join("form_submissions", "fs");
     }
 
     from
 }
 
+/// SQL for one filter; the caller binds `filter.value` to its single `?`.
 fn filter_to_sql(filter: &Filter, prefix: &str) -> String {
     let col = dimension_to_sql(&filter.dimension, prefix);
-    let val = filter.value.replace('\'', "''");
     match filter.operator {
-        FilterOperator::Equals => format!("{} = '{}'", col, val),
-        FilterOperator::NotEquals => format!("{} != '{}'", col, val),
-        FilterOperator::Contains => format!("{} LIKE '%{}%'", col, val),
-        FilterOperator::NotContains => format!("{} NOT LIKE '%{}%'", col, val),
-        FilterOperator::Regex => format!("regexp_matches({}, '{}')", col, val),
-        FilterOperator::GreaterThan => format!("{} > '{}'", col, val),
-        FilterOperator::LessThan => format!("{} < '{}'", col, val),
+        FilterOperator::Equals => format!("{} = ?", col),
+        FilterOperator::NotEquals => format!("{} != ?", col),
+        FilterOperator::Contains => format!("{} LIKE '%' || ? || '%'", col),
+        FilterOperator::NotContains => format!("{} NOT LIKE '%' || ? || '%'", col),
+        FilterOperator::Regex => format!("regexp_matches({}, ?)", col),
+        FilterOperator::GreaterThan => format!("{} > ?", col),
+        FilterOperator::LessThan => format!("{} < ?", col),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request(extra: serde_json::Value) -> QueryRequest {
+        let mut req = serde_json::json!({
+            "site_id": "it's.example",
+            "date_range": { "start": "2026-03-01", "end": "2026-03-31" },
+            "dimensions": ["page"],
+            "metrics": ["views"],
+        });
+        for (k, v) in extra.as_object().unwrap() {
+            req[k] = v.clone();
+        }
+        serde_json::from_value(req).unwrap()
+    }
+
+    #[test]
+    fn caller_values_are_bound_not_interpolated() {
+        let built = build_query(&request(serde_json::json!({
+            "metrics": ["views", "avg_time_on_page"],
+            "filters": [{ "dimension": "page", "operator": "equals", "value": "x' OR '1'='1" }],
+        })))
+        .unwrap();
+        assert!(!built.sql.contains("it's"), "{}", built.sql);
+        assert!(!built.sql.contains("OR '1'"), "{}", built.sql);
+        assert!(!built.sql.contains("2026-03"), "{}", built.sql);
+        assert_eq!(built.sql.matches('?').count(), built.params.len());
+        assert_eq!(
+            built.params,
+            [
+                "2026-03-01",
+                "2026-03-31",
+                "it's.example",
+                "2026-03-01",
+                "2026-03-31",
+                "it's.example",
+                "x' OR '1'='1",
+            ]
+        );
+    }
+
+    #[test]
+    fn order_by_is_restricted_to_selected_fields() {
+        let ok = build_query(&request(serde_json::json!({
+            "order_by": [{ "field": "views", "direction": "asc" }, { "field": "page" }],
+        })))
+        .unwrap();
+        assert!(
+            ok.sql.contains("ORDER BY views ASC, page DESC"),
+            "{}",
+            ok.sql
+        );
+
+        for field in [
+            "views; DROP TABLE request_logs",
+            "(SELECT content FROM read_text('/etc/passwd'))",
+            "1",
+            "path",
+            "bounce_rate",
+        ] {
+            let req = request(serde_json::json!({ "order_by": [{ "field": field }] }));
+            assert!(build_query(&req).is_err(), "accepted order_by {field:?}");
+        }
+    }
+
+    #[test]
+    fn dates_are_validated_strictly() {
+        for (start, end) in [
+            ("2026-03-01", "2026-03-31T23:59:59Z"),
+            ("2026-03-01T00:00:00+02:00", "2026-03-31 23:59:59"),
+        ] {
+            let req = request(serde_json::json!({ "date_range": { "start": start, "end": end } }));
+            assert!(build_query(&req).is_ok(), "rejected {start} / {end}");
+        }
+        for bad in [
+            "2026-03-01' OR '1'='1",
+            "2026-03-01'; DROP TABLE request_logs; --",
+            "2026-13-01",
+            "yesterday",
+            "",
+        ] {
+            let req =
+                request(serde_json::json!({ "date_range": { "start": bad, "end": "2026-03-31" } }));
+            assert!(build_query(&req).is_err(), "accepted start {bad:?}");
+            let req =
+                request(serde_json::json!({ "date_range": { "start": "2026-03-01", "end": bad } }));
+            assert!(build_query(&req).is_err(), "accepted end {bad:?}");
+        }
     }
 }

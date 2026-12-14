@@ -100,12 +100,15 @@ See [Schema Reference](../data/schema.md) for full column documentation.
 
 ## Safety
 
-Only `SELECT` queries are allowed. The following operations are rejected:
+Only a single read-only query is allowed (`SELECT`, `WITH ... SELECT`, `VALUES`). It runs as a subquery, so these are rejected:
 
-- `INSERT`, `UPDATE`, `DELETE`
-- `DROP`, `CREATE`, `ALTER`
+- `INSERT`, `UPDATE`, `DELETE`, `DROP`, `CREATE`, `ALTER`
+- `COPY`, `ATTACH`, `INSTALL`, `LOAD`, `SET`, `PRAGMA`
+- more than one statement
 
-If no `LIMIT` clause is present, a default limit of 10,000 rows is applied.
+Queries cannot read or write files (`read_text`, `read_csv`, `read_parquet` and similar fail) or load extensions.
+
+Results are capped at the request's `limit` (10,000 rows by default), even if the query has a larger `LIMIT`.
 
 ## DuckDB Functions
 

@@ -24,6 +24,7 @@ use sha2::{Digest, Sha256};
 use tokio::sync::Mutex as TokioMutex;
 
 use crate::db::analytics::AnalyticsRepository;
+use crate::db::connection::lock_down;
 use crate::db::schema::SCHEMA;
 use crate::error::{Result, ZzzError};
 use crate::models::manifest::PartitionEntry;
@@ -70,10 +71,15 @@ fn lock_err<T>(e: std::sync::PoisonError<T>) -> ZzzError {
 
 impl BufferManager {
     pub fn new(s3: Arc<S3Store>, data_dir: impl Into<PathBuf>) -> Result<Self> {
-        let conn = Connection::open_in_memory()?;
-        conn.execute_batch(SCHEMA)?;
         let data_dir = data_dir.into();
         std::fs::create_dir_all(data_dir.join("pending"))?;
+        // Absolute, so the spool paths match the allowed directory below.
+        let data_dir = std::fs::canonicalize(&data_dir)?;
+        let conn = Connection::open_in_memory()?;
+        conn.execute_batch(SCHEMA)?;
+        // The collector's SQL endpoints query this buffer, so it gets no
+        // file access beyond the spool directory it exports Parquet to.
+        lock_down(&conn, &[&data_dir.join("pending")])?;
         Ok(Self {
             buffer_conn: Arc::new(Mutex::new(conn)),
             s3,
@@ -430,6 +436,26 @@ mod tests {
             total += n;
         }
         assert_eq!(total, 2);
+    }
+
+    #[tokio::test]
+    async fn buffer_queries_cannot_touch_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let buf = BufferManager::new(unreachable_s3().await, dir.path()).unwrap();
+        let repo = buf.repository();
+        repo.record_event(&event("a.example")).unwrap();
+
+        assert!(
+            repo.query("SELECT * FROM read_text('/etc/passwd')", 10)
+                .is_err()
+        );
+        let outside = dir.path().join("outside.csv");
+        let sql = format!("SELECT * FROM read_csv('{}')", outside.display());
+        std::fs::write(&outside, "a\n1\n").unwrap();
+        assert!(repo.query(&sql, 10).is_err());
+        // The spool still works under the lock.
+        let _ = buf.flush_all().await.unwrap();
+        assert_eq!(buf.pending_count(), 1);
     }
 }
 #[cfg(test)]

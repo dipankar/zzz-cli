@@ -67,13 +67,13 @@ pub async fn analytics_query(
     Json(req): Json<QueryRequest>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let start = std::time::Instant::now();
-    let sql = query_engine::build_query(&req).map_err(|e| {
+    let built = query_engine::build_query(&req).map_err(|e| {
         tracing::error!("Query build error: {}", e);
         StatusCode::BAD_REQUEST
     })?;
 
     let repo = state.analytics_db.repository();
-    match repo.query(&sql, req.limit) {
+    match repo.query_with_params(&built.sql, &built.params, req.limit) {
         Ok(rows) => {
             let elapsed = start.elapsed().as_millis() as u64;
             Ok(Json(serde_json::json!({
@@ -172,4 +172,128 @@ fn parse_range(range: &str) -> (chrono::DateTime<Utc>, chrono::DateTime<Utc>) {
         }
     };
     (from, to)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::CollectorConfig;
+    use crate::db::connection::AnalyticsDb;
+    use crate::server::routes::{insights, realtime};
+
+    fn state() -> AppState {
+        let db = AnalyticsDb::in_memory().unwrap();
+        db.connection()
+            .lock()
+            .unwrap()
+            .execute_batch(
+                "INSERT INTO request_logs (id, site_id, timestamp, path, ip_hash, is_bot, status_code)
+                 VALUES (uuid(), 'example.com', NOW() - INTERVAL 1 DAY, '/', 'h1', false, 200);",
+            )
+            .unwrap();
+        AppState::new(db, CollectorConfig::default(), None)
+    }
+
+    fn sql(sql: &str) -> Json<SqlQueryBody> {
+        Json(SqlQueryBody {
+            sql: sql.to_string(),
+            limit: 100,
+        })
+    }
+
+    #[tokio::test]
+    async fn sql_endpoint_rejects_host_access_and_runs_selects() {
+        let s = state();
+        for bad in [
+            "SELECT * FROM read_text('/etc/passwd')",
+            "COPY (SELECT 1) TO '/tmp/x'",
+            "ATTACH '/tmp/x.duckdb' AS x",
+            "INSTALL httpfs",
+            "LOAD httpfs",
+        ] {
+            let res = analytics_sql(State(s.clone()), sql(bad)).await;
+            assert_eq!(res.unwrap_err(), StatusCode::BAD_REQUEST, "{bad}");
+        }
+        let Json(rows) = analytics_sql(
+            State(s.clone()),
+            sql("SELECT path, COUNT(*) AS views FROM request_logs GROUP BY path"),
+        )
+        .await
+        .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["views"], 1);
+    }
+
+    #[tokio::test]
+    async fn structured_query_rejects_bad_order_by_and_dates() {
+        let s = state();
+        let req = |extra: serde_json::Value| {
+            let mut v = serde_json::json!({
+                "date_range": { "start": "2000-01-01", "end": "2100-01-01" },
+                "dimensions": ["page"],
+                "metrics": ["views"],
+            });
+            for (k, val) in extra.as_object().unwrap() {
+                v[k] = val.clone();
+            }
+            Json(serde_json::from_value::<QueryRequest>(v).unwrap())
+        };
+        let bad_order = req(serde_json::json!({
+            "order_by": [{ "field": "(SELECT content FROM read_text('/etc/passwd'))" }]
+        }));
+        assert_eq!(
+            analytics_query(State(s.clone()), bad_order)
+                .await
+                .unwrap_err(),
+            StatusCode::BAD_REQUEST
+        );
+        let bad_date = req(serde_json::json!({
+            "date_range": { "start": "2000-01-01' OR '1'='1", "end": "2100-01-01" }
+        }));
+        assert_eq!(
+            analytics_query(State(s.clone()), bad_date)
+                .await
+                .unwrap_err(),
+            StatusCode::BAD_REQUEST
+        );
+        let ok = req(serde_json::json!({ "order_by": [{ "field": "views" }] }));
+        let Json(body) = analytics_query(State(s), ok).await.unwrap();
+        assert_eq!(body["rows"][0]["views"], 1);
+    }
+
+    #[tokio::test]
+    async fn report_endpoints_still_run_on_the_locked_database() {
+        let s = state();
+        let Json(body) = realtime::realtime(State(s.clone())).await;
+        assert!(body["active_users"].is_number());
+
+        let params = || {
+            Query(insights::InsightParams {
+                range: "30d".into(),
+                site_id: Some("example.com".into()),
+                limit: 10,
+                path: None,
+            })
+        };
+        let Json(top) = insights::top_content(State(s.clone()), params())
+            .await
+            .unwrap();
+        assert_eq!(top["data"][0]["views"], 1);
+        assert!(
+            insights::crawl_health(State(s.clone()), params())
+                .await
+                .is_ok()
+        );
+
+        let Json(overview) = analytics_overview(
+            State(s),
+            Query(AnalyticsParams {
+                range: "7d".into(),
+                site_id: Some("example.com".into()),
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(overview["total_pageviews"], 1);
+    }
 }

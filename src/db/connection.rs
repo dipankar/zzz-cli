@@ -27,10 +27,25 @@ impl AnalyticsDb {
         Self { conn }
     }
 
-    /// Create an in-memory database (for testing/buffer)
+    /// Open a database for running analytics queries only.
+    ///
+    /// The database is locked down with [`lock_down`]: queries cannot read or
+    /// write other files, attach databases or install/load extensions. Use
+    /// [`AnalyticsDb::open`] for internal jobs that read Parquet files.
+    pub fn open_for_queries<P: AsRef<Path>>(path: P) -> Result<Self> {
+        let conn = Connection::open(path)?;
+        conn.execute_batch(SCHEMA)?;
+        lock_down(&conn, &[])?;
+        Ok(Self {
+            conn: Arc::new(Mutex::new(conn)),
+        })
+    }
+
+    /// Create a locked-down in-memory database (for testing)
     pub fn in_memory() -> Result<Self> {
         let conn = Connection::open_in_memory()?;
         conn.execute_batch(SCHEMA)?;
+        lock_down(&conn, &[])?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
         })
@@ -111,6 +126,46 @@ impl AnalyticsDb {
             .lock()
             .map_err(|e| ZzzError::Database(duckdb::Error::InvalidParameterName(e.to_string())))
     }
+}
+
+/// Extensions that analytics queries and the spool rely on. The bundled DuckDB
+/// build does not link them in, so they are loaded before the lock: after it,
+/// nothing can be installed or loaded.
+const PRELOAD_EXTENSIONS: &[&str] = &["json", "icu", "parquet"];
+
+/// Lock down a DuckDB database before it runs caller-supplied SQL.
+///
+/// The settings are global to the database instance, so they cover every
+/// connection to it:
+///
+/// - `enable_external_access=false`: no file reads or writes (`read_text`,
+///   `read_csv`, `COPY ... TO`), no `ATTACH`, no `INSTALL`/`LOAD`. Only the
+///   database's own files and `allowed_dirs` stay reachable.
+/// - `autoinstall_known_extensions` and `autoload_known_extensions` off.
+/// - `lock_configuration=true`, so none of this can be undone with `SET`.
+///
+/// `allowed_dirs` is for internal jobs that must still write files from this
+/// instance (the collector's Parquet spool).
+pub fn lock_down(conn: &Connection, allowed_dirs: &[&Path]) -> Result<()> {
+    for ext in PRELOAD_EXTENSIONS {
+        if let Err(e) = conn.execute_batch(&format!("INSTALL {ext}; LOAD {ext};")) {
+            tracing::warn!("DuckDB extension '{ext}' is unavailable: {e}");
+        }
+    }
+    if !allowed_dirs.is_empty() {
+        let list: Vec<String> = allowed_dirs
+            .iter()
+            .map(|d| format!("'{}'", d.display().to_string().replace('\'', "''")))
+            .collect();
+        conn.execute_batch(&format!("SET allowed_directories = [{}];", list.join(", ")))?;
+    }
+    conn.execute_batch(
+        "SET autoinstall_known_extensions = false;
+         SET autoload_known_extensions = false;
+         SET enable_external_access = false;
+         SET lock_configuration = true;",
+    )?;
+    Ok(())
 }
 
 /// Database statistics

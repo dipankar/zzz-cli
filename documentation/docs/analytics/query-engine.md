@@ -30,6 +30,14 @@ Authorization: Bearer your-key
 
 Same JSON body as the CLI.
 
+### Validation
+
+- `date_range.start` and `date_range.end` must be `YYYY-MM-DD` or RFC 3339 timestamps (`2026-03-01T00:00:00Z`).
+- Each `order_by.field` must be one of the request's dimensions or metrics (for example `views` or `page`).
+- Dates, `site_id` and filter values are passed to DuckDB as bound parameters, never pasted into the SQL.
+
+Requests that fail validation return `400 Bad Request`.
+
 ## Available Dimensions
 
 Dimensions define how data is grouped.
