@@ -16,21 +16,23 @@ zzz sync [--site <ALIAS>] [--force]
 ## How It Works
 
 1. Reads `manifest.json` from S3 (lists all Parquet partitions with date ranges)
-2. Compares against local `last_synced_date` in `~/.zzz/data/{alias}/sync_state.json`
-3. Downloads only partitions with `date_end > last_synced_date`
+2. Compares partition keys against the ones already imported (recorded in `~/.zzz/data/{alias}/sync_state.json`)
+3. Downloads only partitions that have not been imported; a compacted file whose source files were all imported already is skipped without downloading
 4. Verifies SHA-256 checksums
-5. Appends data into local DuckDB (never truncates already-synced data)
-6. Updates `last_synced_date`
+5. Inserts rows into the local DuckDB, ignoring rows whose `id` is already present, so re-running or resuming an interrupted sync never creates duplicates
+6. Saves progress after every partition
 
 ## Incremental Sync
 
-Sync is incremental by date. If you synced through April 5th and new data exists for April 6th, only April 6th is downloaded. Compaction on S3 (merging small files into larger ones) is invisible to already-synced data.
+Sync is incremental by partition. Data flushed later on the same day as your last sync is picked up by the next sync. Compaction on S3 records which flush files each compacted file replaces, so already-imported data is not downloaded again.
 
 ```
-Sync 1: downloads Apr 1-5 → last_synced_date = Apr 5
-  (compaction merges Apr 1-3 files on S3)
-Sync 2: downloads Apr 6+ only → ignores compacted Apr 1-3
+Sync 1: imports flush files a, b, c
+  (compaction merges a, b, c into x; flush file d arrives)
+Sync 2: skips x (sources a, b, c already imported), imports d
 ```
+
+The summary (partitions downloaded, rows imported, local row counts) is printed to stdout in the selected output format; progress goes to stderr.
 
 ## Force Re-Sync
 
@@ -38,7 +40,7 @@ Sync 2: downloads Apr 6+ only → ignores compacted Apr 1-3
 zzz sync --force
 ```
 
-Resets `last_synced_date`, truncates all local tables, and re-downloads everything from S3.
+Resets the sync state, truncates all local tables, and re-downloads everything from S3.
 
 ## Local Data Location
 
