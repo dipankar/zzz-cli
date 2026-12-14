@@ -5,6 +5,7 @@ use crate::models::site::{OutputFormat, SiteConfig};
 use crate::output;
 
 /// Add a new site
+#[allow(clippy::too_many_arguments)] // mirrors the `zzz site add` flags 1:1
 pub async fn add(
     alias: &str,
     name: &str,

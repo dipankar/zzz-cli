@@ -301,8 +301,8 @@ fn build_sequential_funnel_sql(steps: &[String], site_id: &str, start: &str, end
     ));
 
     // Steps 2..N: sessions from previous step that also visited this page AFTER
-    for i in 1..steps.len() {
-        let step_path = steps[i].replace('\'', "''");
+    for (i, step) in steps.iter().enumerate().skip(1) {
+        let step_path = step.replace('\'', "''");
         let step_num = i + 1;
         let prev_num = i;
         ctes.push(format!(

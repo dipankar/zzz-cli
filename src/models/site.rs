@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 /// Global CLI configuration stored at ~/.zzz/config.toml
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct CliConfig {
     #[serde(default)]
     pub settings: CliSettings,
@@ -11,17 +11,8 @@ pub struct CliConfig {
     pub sites: HashMap<String, SiteConfig>,
 }
 
-impl Default for CliConfig {
-    fn default() -> Self {
-        Self {
-            settings: CliSettings::default(),
-            sites: HashMap::new(),
-        }
-    }
-}
-
 /// Global CLI settings
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct CliSettings {
     pub default_site: Option<String>,
     /// Default output format. When unset, the CLI prints a table on a
@@ -30,28 +21,15 @@ pub struct CliSettings {
     pub output_format: Option<OutputFormat>,
 }
 
-impl Default for CliSettings {
-    fn default() -> Self {
-        Self {
-            default_site: None,
-            output_format: None,
-        }
-    }
-}
-
 /// Output format for CLI
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
 #[serde(rename_all = "lowercase")]
+#[derive(Default)]
 pub enum OutputFormat {
+    #[default]
     Table,
     Json,
     Csv,
-}
-
-impl Default for OutputFormat {
-    fn default() -> Self {
-        Self::Table
-    }
 }
 
 impl std::fmt::Display for OutputFormat {

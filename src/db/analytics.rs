@@ -198,15 +198,13 @@ impl AnalyticsRepository {
         let results = stmt.query_map(params![from.to_rfc3339(), to.to_rfc3339()], |row| {
             Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
         })?;
-        for result in results {
-            if let Ok((device, count)) = result {
-                match device.as_str() {
-                    "desktop" => device_breakdown.desktop = count as u64,
-                    "mobile" => device_breakdown.mobile = count as u64,
-                    "tablet" => device_breakdown.tablet = count as u64,
-                    "bot" => device_breakdown.bot = count as u64,
-                    _ => {}
-                }
+        for (device, count) in results.flatten() {
+            match device.as_str() {
+                "desktop" => device_breakdown.desktop = count as u64,
+                "mobile" => device_breakdown.mobile = count as u64,
+                "tablet" => device_breakdown.tablet = count as u64,
+                "bot" => device_breakdown.bot = count as u64,
+                _ => {}
             }
         }
 

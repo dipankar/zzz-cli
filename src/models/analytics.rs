@@ -5,18 +5,14 @@ use uuid::Uuid;
 /// Device type for analytics
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[derive(Default)]
 pub enum DeviceType {
     Desktop,
     Mobile,
     Tablet,
     Bot,
+    #[default]
     Unknown,
-}
-
-impl Default for DeviceType {
-    fn default() -> Self {
-        Self::Unknown
-    }
 }
 
 impl std::fmt::Display for DeviceType {

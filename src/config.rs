@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::models::site::CliConfig;
 
 /// Collector/server configuration (from zzz.toml)
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct CollectorConfig {
     #[serde(default)]
     pub server: ServerConfig,
@@ -21,20 +21,6 @@ pub struct CollectorConfig {
     pub geoip: GeoIpConfig,
     #[serde(default)]
     pub consent: ConsentConfig,
-}
-
-impl Default for CollectorConfig {
-    fn default() -> Self {
-        Self {
-            server: ServerConfig::default(),
-            data: DataConfig::default(),
-            auth: AuthConfig::default(),
-            cors: CorsConfig::default(),
-            lifecycle: LifecycleConfig::default(),
-            geoip: GeoIpConfig::default(),
-            consent: ConsentConfig::default(),
-        }
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -80,7 +66,7 @@ fn default_data_dir() -> String {
     "data".to_string()
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct AuthConfig {
     #[serde(default)]
     pub keys: Vec<String>,
@@ -90,27 +76,10 @@ pub struct AuthConfig {
     pub ingest_requires_auth: bool,
 }
 
-impl Default for AuthConfig {
-    fn default() -> Self {
-        Self {
-            keys: Vec::new(),
-            ingest_requires_auth: false,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct CorsConfig {
     #[serde(default)]
     pub allowed_origins: Vec<String>,
-}
-
-impl Default for CorsConfig {
-    fn default() -> Self {
-        Self {
-            allowed_origins: Vec::new(),
-        }
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -215,16 +184,10 @@ fn default_region() -> String {
     "us-east-1".to_string()
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct GeoIpConfig {
     /// Path to MaxMind GeoLite2-City.mmdb file
     pub mmdb_path: Option<String>,
-}
-
-impl Default for GeoIpConfig {
-    fn default() -> Self {
-        Self { mmdb_path: None }
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

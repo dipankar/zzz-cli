@@ -191,15 +191,16 @@ fn parse_user_agent(
     }
 }
 
-fn extract_utm(
-    query: Option<&str>,
-) -> (
+/// (utm_source, utm_medium, utm_campaign, utm_term, utm_content)
+type UtmParams = (
     Option<String>,
     Option<String>,
     Option<String>,
     Option<String>,
     Option<String>,
-) {
+);
+
+fn extract_utm(query: Option<&str>) -> UtmParams {
     let query = match query {
         Some(q) => q,
         None => return (None, None, None, None, None),
