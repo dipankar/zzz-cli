@@ -15,8 +15,8 @@ pub async fn status(site: Option<&str>, format: OutputFormat) -> Result<()> {
     let alias = site
         .map(|s| s.to_string())
         .or(config.settings.default_site.clone())
-        .ok_or_else(|| anyhow::anyhow!("No site specified"))?;
-    let site_config = config.sites.get(&alias).ok_or_else(|| anyhow::anyhow!("Site '{}' not found", alias))?;
+        .ok_or_else(|| crate::error::ZzzError::Usage("No site specified and no default site set (use --site or `zzz site switch`)".into()))?;
+    let site_config = config.sites.get(&alias).ok_or_else(|| crate::error::ZzzError::NotFound(format!("Site '{}' not found", alias)))?;
     let client = CollectorClient::new(site_config);
     let data = client.data_status(Some(&site_config.domain)).await?;
     output::render(&data, format)?;
@@ -29,11 +29,11 @@ pub async fn compact(site: Option<&str>, format: OutputFormat) -> Result<()> {
     let alias = site
         .map(|s| s.to_string())
         .or(config.settings.default_site.clone())
-        .ok_or_else(|| anyhow::anyhow!("No site specified"))?;
-    let site_config = config.sites.get(&alias).ok_or_else(|| anyhow::anyhow!("Site '{}' not found", alias))?;
+        .ok_or_else(|| crate::error::ZzzError::Usage("No site specified and no default site set (use --site or `zzz site switch`)".into()))?;
+    let site_config = config.sites.get(&alias).ok_or_else(|| crate::error::ZzzError::NotFound(format!("Site '{}' not found", alias)))?;
 
     let site_id = site_config.site_id.as_deref().unwrap_or(&site_config.domain);
-    println!("Compacting S3 data for site '{}'...", site_id);
+    eprintln!("Compacting S3 data for site '{}'...", site_id);
 
     let s3 = Arc::new(S3Store::new(&site_config.s3).await?);
     let compactor = Compactor::new(s3, "data".to_string(), 2); // threshold=2 for on-demand
@@ -52,26 +52,22 @@ pub async fn compact(site: Option<&str>, format: OutputFormat) -> Result<()> {
 
 /// Split old data into partitions
 pub async fn split(_site: Option<&str>, _before_days: u32) -> Result<()> {
-    println!("Data splitting not yet implemented");
-    Ok(())
+    crate::commands::not_implemented("Data splitting")
 }
 
 /// Archive partition to S3
 pub async fn archive(_site: Option<&str>, _partition: &str) -> Result<()> {
-    println!("Data archival not yet implemented");
-    Ok(())
+    crate::commands::not_implemented("Data archival")
 }
 
 /// Restore partition from S3
 pub async fn restore(_site: Option<&str>, _partition: &str) -> Result<()> {
-    println!("Data restore not yet implemented");
-    Ok(())
+    crate::commands::not_implemented("Data restore")
 }
 
 /// Delete partition
 pub async fn delete(_site: Option<&str>, _partition: &str) -> Result<()> {
-    println!("Data deletion not yet implemented");
-    Ok(())
+    crate::commands::not_implemented("Data deletion")
 }
 
 /// Erase data for GDPR right to erasure
@@ -83,7 +79,7 @@ pub async fn erase(
     format: OutputFormat,
 ) -> Result<()> {
     if ip_hash.is_none() && session_id.is_none() {
-        anyhow::bail!("Must specify --ip-hash or --session-id");
+        return Err(crate::error::ZzzError::Usage("Must specify --ip-hash or --session-id".into()).into());
     }
 
     if !confirm {
@@ -103,11 +99,11 @@ pub async fn erase(
     let alias = site
         .map(|s| s.to_string())
         .or(config.settings.default_site.clone())
-        .ok_or_else(|| anyhow::anyhow!("No site specified"))?;
+        .ok_or_else(|| crate::error::ZzzError::Usage("No site specified and no default site set (use --site or `zzz site switch`)".into()))?;
     let site_config = config
         .sites
         .get(&alias)
-        .ok_or_else(|| anyhow::anyhow!("Site '{}' not found", alias))?;
+        .ok_or_else(|| crate::error::ZzzError::NotFound(format!("Site '{}' not found", alias)))?;
 
     let client = CollectorClient::new(site_config);
     let body = serde_json::json!({

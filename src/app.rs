@@ -13,9 +13,9 @@ pub struct Cli {
     #[arg(short, long, global = true)]
     pub site: Option<String>,
 
-    /// Output format
-    #[arg(short, long, global = true, default_value = "table")]
-    pub format: OutputFormat,
+    /// Output format [default: table on a terminal, json when piped]
+    #[arg(short, long, global = true, env = "ZZZ_FORMAT")]
+    pub format: Option<OutputFormat>,
 
     /// Verbose output
     #[arg(short, long, global = true)]

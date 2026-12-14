@@ -8,7 +8,7 @@ pub async fn stats(_format: OutputFormat) -> Result<()> {
     let data_dir = config_dir.join("data");
 
     if !data_dir.exists() {
-        println!("No local data cached yet. Run `zzz analytics pull` to cache data.");
+        eprintln!("No local data cached yet. Run `zzz analytics pull` to cache data.");
         return Ok(());
     }
 
@@ -30,12 +30,10 @@ pub async fn stats(_format: OutputFormat) -> Result<()> {
 
 /// Compact local database
 pub async fn compact() -> Result<()> {
-    println!("Local DB compaction not yet implemented");
-    Ok(())
+    crate::commands::not_implemented("Local DB compaction")
 }
 
 /// Clear local cached data
 pub async fn clear(_source: Option<&str>) -> Result<()> {
-    println!("Local DB clear not yet implemented");
-    Ok(())
+    crate::commands::not_implemented("Local DB clear")
 }

@@ -24,21 +24,19 @@ impl Default for CliConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CliSettings {
     pub default_site: Option<String>,
-    #[serde(default = "default_output_format")]
-    pub output_format: OutputFormat,
+    /// Default output format. When unset, the CLI prints a table on a
+    /// terminal and JSON when stdout is piped/redirected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_format: Option<OutputFormat>,
 }
 
 impl Default for CliSettings {
     fn default() -> Self {
         Self {
             default_site: None,
-            output_format: OutputFormat::Table,
+            output_format: None,
         }
     }
-}
-
-fn default_output_format() -> OutputFormat {
-    OutputFormat::Table
 }
 
 /// Output format for CLI

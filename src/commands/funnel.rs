@@ -11,11 +11,11 @@ fn get_client(site_alias: Option<&str>) -> Result<(CollectorClient, String, Stri
     let alias = site_alias
         .map(|s| s.to_string())
         .or(config.settings.default_site.clone())
-        .ok_or_else(|| anyhow::anyhow!("No site specified and no default site set"))?;
+        .ok_or_else(|| crate::error::ZzzError::Usage("No site specified and no default site set (use --site or `zzz site switch`)".into()))?;
     let site = config
         .sites
         .get(&alias)
-        .ok_or_else(|| anyhow::anyhow!("Site '{}' not found", alias))?;
+        .ok_or_else(|| crate::error::ZzzError::NotFound(format!("Site '{}' not found", alias)))?;
     Ok((CollectorClient::new(site), site.domain.clone(), alias))
 }
 
@@ -25,12 +25,12 @@ pub async fn create(name: &str, steps: &[String], site_alias: Option<&str>) -> R
     let alias = site_alias
         .map(|s| s.to_string())
         .or(config.settings.default_site.clone())
-        .ok_or_else(|| anyhow::anyhow!("No site specified"))?;
+        .ok_or_else(|| crate::error::ZzzError::Usage("No site specified and no default site set (use --site or `zzz site switch`)".into()))?;
 
     let site = config
         .sites
         .get_mut(&alias)
-        .ok_or_else(|| anyhow::anyhow!("Site '{}' not found", alias))?;
+        .ok_or_else(|| crate::error::ZzzError::NotFound(format!("Site '{}' not found", alias)))?;
 
     site.funnels.insert(
         name.to_string(),
@@ -41,9 +41,9 @@ pub async fn create(name: &str, steps: &[String], site_alias: Option<&str>) -> R
     );
 
     save_cli_config(&config)?;
-    println!("Funnel '{}' created with {} steps", name, steps.len());
+    eprintln!("Funnel '{}' created with {} steps", name, steps.len());
     for (i, step) in steps.iter().enumerate() {
-        println!("  {}. {}", i + 1, step);
+        eprintln!("  {}. {}", i + 1, step);
     }
     Ok(())
 }
@@ -54,12 +54,12 @@ pub async fn list(site_alias: Option<&str>, format: OutputFormat) -> Result<()> 
     let alias = site_alias
         .map(|s| s.to_string())
         .or(config.settings.default_site.clone())
-        .ok_or_else(|| anyhow::anyhow!("No site specified"))?;
+        .ok_or_else(|| crate::error::ZzzError::Usage("No site specified and no default site set (use --site or `zzz site switch`)".into()))?;
 
     let site = config
         .sites
         .get(&alias)
-        .ok_or_else(|| anyhow::anyhow!("Site '{}' not found", alias))?;
+        .ok_or_else(|| crate::error::ZzzError::NotFound(format!("Site '{}' not found", alias)))?;
 
     let funnels: Vec<serde_json::Value> = site
         .funnels
@@ -89,17 +89,17 @@ pub async fn run(
     let alias = site_alias
         .map(|s| s.to_string())
         .or(config.settings.default_site.clone())
-        .ok_or_else(|| anyhow::anyhow!("No site specified"))?;
+        .ok_or_else(|| crate::error::ZzzError::Usage("No site specified and no default site set (use --site or `zzz site switch`)".into()))?;
 
     let site = config
         .sites
         .get(&alias)
-        .ok_or_else(|| anyhow::anyhow!("Site '{}' not found", alias))?;
+        .ok_or_else(|| crate::error::ZzzError::NotFound(format!("Site '{}' not found", alias)))?;
 
     let funnel = site
         .funnels
         .get(name)
-        .ok_or_else(|| anyhow::anyhow!("Funnel '{}' not found. Run `zzz funnel list` to see available funnels.", name))?;
+        .ok_or_else(|| crate::error::ZzzError::NotFound(format!("Funnel '{}' not found. Run `zzz funnel list` to see available funnels.", name)))?;
 
     let client = CollectorClient::new(site);
     run_sequential_funnel(&client, &site.domain, &funnel.steps, range, format).await
@@ -111,18 +111,18 @@ pub async fn delete(name: &str, site_alias: Option<&str>) -> Result<()> {
     let alias = site_alias
         .map(|s| s.to_string())
         .or(config.settings.default_site.clone())
-        .ok_or_else(|| anyhow::anyhow!("No site specified"))?;
+        .ok_or_else(|| crate::error::ZzzError::Usage("No site specified and no default site set (use --site or `zzz site switch`)".into()))?;
 
     let site = config
         .sites
         .get_mut(&alias)
-        .ok_or_else(|| anyhow::anyhow!("Site '{}' not found", alias))?;
+        .ok_or_else(|| crate::error::ZzzError::NotFound(format!("Site '{}' not found", alias)))?;
 
     if site.funnels.remove(name).is_some() {
         save_cli_config(&config)?;
-        println!("Funnel '{}' deleted", name);
+        eprintln!("Funnel '{}' deleted", name);
     } else {
-        println!("Funnel '{}' not found", name);
+        return Err(crate::error::ZzzError::NotFound(format!("Funnel '{}' not found", name)).into());
     }
     Ok(())
 }
@@ -136,7 +136,7 @@ pub async fn run_sequential_funnel(
     format: OutputFormat,
 ) -> Result<()> {
     if steps.is_empty() {
-        anyhow::bail!("Funnel must have at least one step");
+        return Err(crate::error::ZzzError::Usage("Funnel must have at least one step".into()).into());
     }
 
     let start = std::time::Instant::now();

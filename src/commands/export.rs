@@ -9,7 +9,5 @@ pub async fn run(
     _format: OutputFormat,
     _output: Option<&str>,
 ) -> Result<()> {
-    println!("Export not yet implemented");
-    println!("Will export combined data as JSON/CSV/Parquet");
-    Ok(())
+    crate::commands::not_implemented("Export")
 }

@@ -1,5 +1,8 @@
 #![allow(dead_code)]
 
+use std::io::IsTerminal;
+use std::process::ExitCode;
+
 use anyhow::Result;
 use clap::Parser;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
@@ -22,23 +25,73 @@ mod server;
 mod storage;
 
 use app::*;
+use models::site::OutputFormat;
 
-#[tokio::main]
-async fn main() -> Result<()> {
-    let cli = Cli::parse();
+fn main() -> ExitCode {
+    let cli = Cli::parse(); // usage errors: clap prints them and exits with 2
+    let is_serve = matches!(cli.command, Commands::Serve(_));
 
-    // Initialize tracing
-    let filter = if cli.verbose { "debug" } else { "info" };
+    // Logs always go to stderr so stdout carries only command output.
+    let default_level = if cli.verbose {
+        "debug"
+    } else if is_serve {
+        "info"
+    } else {
+        "warn"
+    };
     tracing_subscriber::registry()
         .with(
             tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| filter.into()),
+                .unwrap_or_else(|_| default_level.into()),
         )
-        .with(tracing_subscriber::fmt::layer())
+        .with(tracing_subscriber::fmt::layer().with_writer(std::io::stderr))
         .init();
 
+    let format = resolve_format(cli.format);
+    let runtime = match tokio::runtime::Runtime::new() {
+        Ok(rt) => rt,
+        Err(e) => return report_error(&anyhow::Error::from(e), format),
+    };
+    match runtime.block_on(run(cli, format)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => report_error(&e, format),
+    }
+}
+
+/// `--format`/`ZZZ_FORMAT` > `settings.output_format` in ~/.zzz/config.toml >
+/// table on a terminal, JSON otherwise.
+fn resolve_format(flag: Option<OutputFormat>) -> OutputFormat {
+    flag.or_else(|| config::load_cli_config().ok().and_then(|c| c.settings.output_format))
+        .unwrap_or_else(|| {
+            if std::io::stdout().is_terminal() {
+                OutputFormat::Table
+            } else {
+                OutputFormat::Json
+            }
+        })
+}
+
+/// Print the error on stderr (one JSON object in JSON mode) and return the
+/// documented exit code.
+fn report_error(err: &anyhow::Error, format: OutputFormat) -> ExitCode {
+    let info = error::classify(err);
+    if format == OutputFormat::Json {
+        let mut body = serde_json::json!({ "code": info.code, "message": format!("{err:#}") });
+        if let Some(hint) = info.hint {
+            body["hint"] = hint.into();
+        }
+        eprintln!("{}", serde_json::json!({ "error": body }));
+    } else {
+        eprintln!("error: {err:#}");
+        if let Some(hint) = info.hint {
+            eprintln!("hint: {hint}");
+        }
+    }
+    ExitCode::from(info.exit_code)
+}
+
+async fn run(cli: Cli, format: OutputFormat) -> Result<()> {
     let site = cli.site.as_deref();
-    let format = cli.format;
 
     match cli.command {
         Commands::Serve(args) => {
@@ -81,8 +134,7 @@ async fn main() -> Result<()> {
                 commands::analytics::sql(site, &sql, format).await
             }
             AnalyticsCommands::Pull { range: _ } => {
-                println!("Analytics pull not yet implemented");
-                Ok(())
+                crate::commands::not_implemented("Analytics pull")
             }
         },
 

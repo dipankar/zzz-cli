@@ -12,7 +12,11 @@ pub struct CollectorClient {
 impl CollectorClient {
     pub fn new(site: &SiteConfig) -> Self {
         Self {
-            client: reqwest::Client::new(),
+            client: reqwest::Client::builder()
+                .connect_timeout(std::time::Duration::from_secs(10))
+                .timeout(std::time::Duration::from_secs(60))
+                .build()
+                .unwrap_or_else(|_| reqwest::Client::new()),
             base_url: site.collector_url.trim_end_matches('/').to_string(),
             api_key: site.api_key.clone(),
         }
@@ -25,7 +29,8 @@ impl CollectorClient {
             .get(format!("{}/api/v1/health", self.base_url))
             .bearer_auth(&self.api_key)
             .send()
-            .await?;
+            .await?
+            .error_for_status()?;
         Ok(resp.json().await?)
     }
 
@@ -40,7 +45,8 @@ impl CollectorClient {
             .get(&url)
             .bearer_auth(&self.api_key)
             .send()
-            .await?;
+            .await?
+            .error_for_status()?;
         Ok(resp.json().await?)
     }
 
@@ -52,7 +58,8 @@ impl CollectorClient {
             .bearer_auth(&self.api_key)
             .json(request)
             .send()
-            .await?;
+            .await?
+            .error_for_status()?;
         Ok(resp.json().await?)
     }
 
@@ -64,7 +71,8 @@ impl CollectorClient {
             .bearer_auth(&self.api_key)
             .json(&serde_json::json!({ "sql": sql, "limit": limit }))
             .send()
-            .await?;
+            .await?
+            .error_for_status()?;
         Ok(resp.json().await?)
     }
 
@@ -75,7 +83,8 @@ impl CollectorClient {
             .get(format!("{}/api/v1/analytics/realtime", self.base_url))
             .bearer_auth(&self.api_key)
             .send()
-            .await?;
+            .await?
+            .error_for_status()?;
         Ok(resp.json().await?)
     }
 
@@ -90,7 +99,8 @@ impl CollectorClient {
             .get(&url)
             .bearer_auth(&self.api_key)
             .send()
-            .await?;
+            .await?
+            .error_for_status()?;
         Ok(resp.json().await?)
     }
 
@@ -105,7 +115,8 @@ impl CollectorClient {
             .get(&url)
             .bearer_auth(&self.api_key)
             .send()
-            .await?;
+            .await?
+            .error_for_status()?;
         Ok(resp.json().await?)
     }
 
@@ -116,7 +127,8 @@ impl CollectorClient {
             .post(format!("{}/api/v1/data/compact", self.base_url))
             .bearer_auth(&self.api_key)
             .send()
-            .await?;
+            .await?
+            .error_for_status()?;
         Ok(resp.json().await?)
     }
 
@@ -128,7 +140,8 @@ impl CollectorClient {
             .bearer_auth(&self.api_key)
             .json(request)
             .send()
-            .await?;
+            .await?
+            .error_for_status()?;
         Ok(resp.json().await?)
     }
 }

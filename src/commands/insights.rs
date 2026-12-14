@@ -12,11 +12,11 @@ fn get_client(site_alias: Option<&str>) -> Result<(CollectorClient, String)> {
     let alias = site_alias
         .map(|s| s.to_string())
         .or(config.settings.default_site.clone())
-        .ok_or_else(|| anyhow::anyhow!("No site specified and no default site set"))?;
+        .ok_or_else(|| crate::error::ZzzError::Usage("No site specified and no default site set (use --site or `zzz site switch`)".into()))?;
     let site = config
         .sites
         .get(&alias)
-        .ok_or_else(|| anyhow::anyhow!("Site '{}' not found", alias))?;
+        .ok_or_else(|| crate::error::ZzzError::NotFound(format!("Site '{}' not found", alias)))?;
     Ok((CollectorClient::new(site), site.domain.clone()))
 }
 

@@ -42,7 +42,7 @@ pub async fn add(
         config.settings.default_site = Some(alias.to_string());
     }
     save_cli_config(&config)?;
-    println!("Site '{}' added successfully", alias);
+    eprintln!("Site '{}' added successfully", alias);
     Ok(())
 }
 
@@ -54,9 +54,9 @@ pub async fn remove(alias: &str) -> Result<()> {
             config.settings.default_site = config.sites.keys().next().cloned();
         }
         save_cli_config(&config)?;
-        println!("Site '{}' removed", alias);
+        eprintln!("Site '{}' removed", alias);
     } else {
-        println!("Site '{}' not found", alias);
+        return Err(crate::error::ZzzError::NotFound(format!("Site '{}' not found", alias)).into());
     }
     Ok(())
 }
@@ -90,9 +90,9 @@ pub async fn switch(alias: &str) -> Result<()> {
     if config.sites.contains_key(alias) {
         config.settings.default_site = Some(alias.to_string());
         save_cli_config(&config)?;
-        println!("Default site switched to '{}'", alias);
+        eprintln!("Default site switched to '{}'", alias);
     } else {
-        println!("Site '{}' not found", alias);
+        return Err(crate::error::ZzzError::NotFound(format!("Site '{}' not found", alias)).into());
     }
     Ok(())
 }
@@ -103,12 +103,12 @@ pub async fn status(alias: Option<&str>, format: OutputFormat) -> Result<()> {
     let target_alias = alias
         .map(|s| s.to_string())
         .or(config.settings.default_site.clone())
-        .ok_or_else(|| anyhow::anyhow!("No site specified and no default site set"))?;
+        .ok_or_else(|| crate::error::ZzzError::Usage("No site specified and no default site set (use --site or `zzz site switch`)".into()))?;
 
     let site = config
         .sites
         .get(&target_alias)
-        .ok_or_else(|| anyhow::anyhow!("Site '{}' not found", target_alias))?;
+        .ok_or_else(|| crate::error::ZzzError::NotFound(format!("Site '{}' not found", target_alias)))?;
 
     let client = crate::client::collector::CollectorClient::new(site);
     match client.health().await {
