@@ -132,7 +132,7 @@ pub async fn watch(
                         tracing::warn!("Failed to ingest line: {}", e);
                     } else {
                         ingested += 1;
-                        if ingested % 1000 == 0 {
+                        if ingested.is_multiple_of(1000) {
                             tracing::info!("Ingested {} lines", ingested);
                         }
                     }

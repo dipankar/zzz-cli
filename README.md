@@ -35,7 +35,7 @@ Not yet implemented (commands exist as placeholders): Google Search Console (`zz
 
 ## Install
 
-zzz is not published on crates.io. Build from source (Rust 1.85+ and a C compiler are required; the first build compiles DuckDB and takes several minutes):
+zzz is not published on crates.io. Build from source (Rust 1.91.1+ and a C compiler are required; the first build compiles DuckDB and takes several minutes):
 
 ```bash
 cargo install --git https://github.com/dipankar/zzz-cli

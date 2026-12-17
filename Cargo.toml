@@ -7,7 +7,7 @@ license = "MIT"
 description = "Self-hosted multi-site web analytics: S3/Parquet collector plus a DuckDB query CLI for AI agents"
 repository = "https://github.com/dipankar/zzz-cli"
 readme = "README.md"
-rust-version = "1.85"
+rust-version = "1.91.1"
 # The crates.io name "zzz" belongs to an unrelated crate; install from git instead.
 publish = false
 
@@ -49,7 +49,9 @@ csv = "1.3"
 maxminddb = "0.27"
 
 # S3-compatible object storage
-aws-sdk-s3 = "1"
+# Default features minus "rustls", which pulls in the legacy hyper 0.14 / rustls 0.21
+# connector; "default-https-client" already provides the hyper 1 / rustls 0.23 one.
+aws-sdk-s3 = { version = "1", default-features = false, features = ["sigv4a", "http-1x", "default-https-client", "rt-tokio"] }
 aws-config = { version = "1", features = ["behavior-version-latest"] }
 aws-types = "1"
 tempfile = "3"

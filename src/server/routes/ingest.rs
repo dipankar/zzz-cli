@@ -217,15 +217,15 @@ pub async fn submit_form(
         Ok(s) => s,
         Err(e) => return e.into_response(),
     };
-    if let Some(sid) = &req.session_id {
-        if !validate::is_valid_session_id(sid) {
-            return bad("invalid session_id").into_response();
-        }
+    if let Some(sid) = &req.session_id
+        && !validate::is_valid_session_id(sid)
+    {
+        return bad("invalid session_id").into_response();
     }
-    if let Some(p) = &req.page_path {
-        if !validate::is_valid_page_path(p) {
-            return bad("invalid page_path").into_response();
-        }
+    if let Some(p) = &req.page_path
+        && !validate::is_valid_page_path(p)
+    {
+        return bad("invalid page_path").into_response();
     }
     if !req.form_data.is_object() {
         return bad("form_data must be a JSON object").into_response();

@@ -49,12 +49,10 @@ impl Compactor {
         for obj in &objects {
             // Keys look like "v1/example.com/manifest.json" — after prefix stripping
             // they look like "example.com/manifest.json"
-            if obj.key.ends_with("/manifest.json") {
-                if let Some(site_id) = obj.key.strip_suffix("/manifest.json") {
-                    if !site_id.contains('/') {
-                        sites.push(site_id.to_string());
-                    }
-                }
+            if let Some(site_id) = obj.key.strip_suffix("/manifest.json")
+                && !site_id.contains('/')
+            {
+                sites.push(site_id.to_string());
             }
         }
         Ok(sites)
