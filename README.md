@@ -1,5 +1,7 @@
 # zzz
 
+[![License](https://img.shields.io/github/license/dipankar/zzz-cli)](LICENSE)
+
 **Headless multi-site analytics CLI -- "GA4 for agents"**
 
 zzz is a self-hosted web analytics system in a single Rust binary. A small collector sidecar buffers events and flushes Parquet files to S3-compatible storage; the CLI syncs that data into a local DuckDB file and answers queries with JSON output that AI agents and scripts can consume directly.
@@ -96,6 +98,12 @@ cd documentation
 pip install mkdocs-material
 mkdocs serve
 ```
+
+## Releasing
+
+Move the `[Unreleased]` entries in `CHANGELOG.md` under a new `## [X.Y.Z] - YYYY-MM-DD` heading, bump the version in `Cargo.toml`, and merge that to `main`.
+Then tag the merge commit and push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+The release workflow creates the GitHub Release with that `CHANGELOG.md` section as its notes, and fails if the section is missing.
 
 ## License
 
