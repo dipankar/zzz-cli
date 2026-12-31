@@ -60,8 +60,18 @@ impl IpHasher {
         }
         hasher.update(b":");
         hasher.update(ip.trim().as_bytes());
-        format!("{:x}", hasher.finalize())
+        to_hex(&hasher.finalize())
     }
+}
+
+/// Lowercase hex of a digest, same output as the old `{:x}` on sha2 0.10.
+fn to_hex(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        let _ = write!(out, "{b:02x}");
+    }
+    out
 }
 
 fn random_key() -> Vec<u8> {
@@ -82,13 +92,21 @@ mod tests {
     }
 
     #[test]
+    fn to_hex_matches_sha256_test_vector() {
+        assert_eq!(
+            to_hex(&Sha256::digest(b"abc")),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+
+    #[test]
     fn hash_is_not_plain_sha256_of_ip() {
         let h = IpHasher::new(b"secret".to_vec(), false);
         let mut plain = Sha256::new();
         plain.update(b"203.0.113.42");
         assert_ne!(
             h.hash_on("203.0.113.42", d("2026-01-01")),
-            format!("{:x}", plain.finalize())
+            to_hex(&plain.finalize())
         );
     }
 
