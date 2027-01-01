@@ -20,6 +20,10 @@ No version has been tagged yet. The current state of the project:
 - `zzz data erase` to delete rows by IP hash or session ID.
 - JSON output by default when piped, JSON errors and documented exit codes.
 
+### Fixed
+
+- `zzz ingest --log-format json` now reads Caddy's nested request fields and header arrays, stores query strings separately and skips entries with missing or invalid timestamps (#20).
+
 ### Security
 
 - Collector validates ingestion input and hashes IP addresses with a keyed, daily-rotating salt; raw IPs are never stored.

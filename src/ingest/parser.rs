@@ -128,51 +128,50 @@ fn parse_json_line(
     let v: serde_json::Value = serde_json::from_str(line).ok()?;
     let obj = v.as_object()?;
 
-    let ip = obj
-        .get("remote_ip")
-        .or_else(|| obj.get("remote_addr"))
-        .and_then(|v| v.as_str())
+    let request = &v["request"];
+    let header = |name: &str| request["headers"][name][0].as_str();
+    let ip = request["remote_ip"]
+        .as_str()
+        .or_else(|| request["client_ip"].as_str())
+        .or_else(|| v["remote_ip"].as_str())
+        .or_else(|| v["remote_addr"].as_str())
         .unwrap_or("unknown");
 
-    let timestamp = obj
-        .get("time")
-        .or_else(|| obj.get("ts"))
-        .or_else(|| obj.get("timestamp"))
-        .and_then(|v| {
-            if let Some(s) = v.as_str() {
-                DateTime::parse_from_rfc3339(s)
-                    .map(|d| d.with_timezone(&Utc))
-                    .ok()
-            } else if let Some(f) = v.as_f64() {
-                DateTime::from_timestamp(f as i64, 0)
-            } else {
-                None
-            }
-        })
-        .unwrap_or_else(Utc::now);
+    let timestamp = ["time", "ts", "timestamp"].into_iter().find_map(|key| {
+        let value = obj.get(key)?;
+        if let Some(s) = value.as_str() {
+            return DateTime::parse_from_rfc3339(s).ok().map(|d| d.to_utc());
+        }
+        // Caddy records fractional Unix seconds. DuckDB timestamps use microseconds.
+        DateTime::from_timestamp_micros((value.as_f64()? * 1_000_000.0).round() as i64)
+    })?;
 
-    let method = obj.get("method").and_then(|v| v.as_str()).unwrap_or("GET");
-    let path = obj
-        .get("uri")
-        .or_else(|| obj.get("path"))
-        .or_else(|| obj.get("request_uri"))
-        .and_then(|v| v.as_str())
+    let method = request["method"]
+        .as_str()
+        .or_else(|| v["method"].as_str())
+        .unwrap_or("GET");
+    let uri = request["uri"]
+        .as_str()
+        .or_else(|| v["uri"].as_str())
+        .or_else(|| v["path"].as_str())
+        .or_else(|| v["request_uri"].as_str())
         .unwrap_or("/");
+    let (path, query_string) = uri
+        .split_once('?')
+        .map_or((uri, None), |(path, query)| (path, Some(query.to_string())));
     let status = obj.get("status").and_then(|v| v.as_u64()).unwrap_or(200) as u16;
     let size = obj
         .get("size")
         .or_else(|| obj.get("body_bytes_sent"))
         .and_then(|v| v.as_u64())
         .unwrap_or(0);
-    let user_agent = obj
-        .get("user_agent")
-        .or_else(|| obj.get("http_user_agent"))
-        .and_then(|v| v.as_str())
+    let user_agent = header("User-Agent")
+        .or_else(|| v["user_agent"].as_str())
+        .or_else(|| v["http_user_agent"].as_str())
         .unwrap_or("");
-    let referrer = obj
-        .get("referer")
-        .or_else(|| obj.get("http_referer"))
-        .and_then(|v| v.as_str());
+    let referrer = header("Referer")
+        .or_else(|| v["referer"].as_str())
+        .or_else(|| v["http_referer"].as_str());
     let duration_s = obj.get("duration").and_then(|v| v.as_f64()).unwrap_or(0.0);
 
     // GeoIP lookup before hashing
@@ -199,7 +198,7 @@ fn parse_json_line(
         timestamp,
         method: method.to_string(),
         path: path.to_string(),
-        query_string: None,
+        query_string,
         ip_hash,
         user_agent: Some(user_agent.to_string()),
         browser,
@@ -267,5 +266,81 @@ fn parse_user_agent(
             )
         }
         None => (None, None, None, None, DeviceType::Unknown, false),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn caddy_request_fields_and_header_arrays() {
+        let hasher = IpHasher::new(b"test".to_vec(), false);
+        let line = r#"{
+            "ts": 1700000000.125, "status": 201, "size": 42,
+            "request": {
+                "remote_ip": "192.0.2.10", "client_ip": "192.0.2.11",
+                "method": "POST", "uri": "/submit?next=/a?b",
+                "headers": {
+                    "User-Agent": ["Example/1", "second"],
+                    "Referer": ["https://example.org/start", "https://example.org/other"]
+                }
+            }
+        }"#;
+
+        let log = parse_line(line, LogFormat::Json, "site", None, &hasher).unwrap();
+        assert_eq!(log.ip_hash, hasher.hash("192.0.2.10"));
+        assert_eq!(log.method, "POST");
+        assert_eq!(log.path, "/submit");
+        assert_eq!(log.query_string.as_deref(), Some("next=/a?b"));
+        assert_eq!(log.user_agent.as_deref(), Some("Example/1"));
+        assert_eq!(log.referrer.as_deref(), Some("https://example.org/start"));
+        assert_eq!(log.status_code, 201);
+        assert_eq!(log.response_size_bytes, 42);
+        assert_eq!(log.timestamp.timestamp_millis(), 1_700_000_000_125);
+    }
+
+    #[test]
+    fn caddy_client_ip_and_optional_headers() {
+        let hasher = IpHasher::new(b"test".to_vec(), false);
+        let line = r#"{"ts":1700000000,"request":{"client_ip":"192.0.2.11","uri":"/info","headers":{"Referer":[]}}}"#;
+        let log = parse_line(line, LogFormat::Auto, "site", None, &hasher).unwrap();
+        assert_eq!(log.ip_hash, hasher.hash("192.0.2.11"));
+        assert_eq!(log.path, "/info");
+        assert_eq!(log.query_string, None);
+        assert_eq!(log.referrer, None);
+    }
+
+    #[test]
+    fn flat_nginx_with_request_string() {
+        let hasher = IpHasher::new(b"test".to_vec(), false);
+        let line = r#"{
+            "time":"2026-04-05T11:15:30+01:00", "remote_addr":"203.0.113.42",
+            "request":"HEAD /blog?p=1 HTTP/1.1", "method":"HEAD", "request_uri":"/blog?p=1",
+            "http_user_agent":"Example/2", "http_referer":"https://example.net/",
+            "status":304, "body_bytes_sent":123
+        }"#;
+
+        let log = parse_line(line, LogFormat::Json, "site", None, &hasher).unwrap();
+        assert_eq!(log.ip_hash, hasher.hash("203.0.113.42"));
+        assert_eq!(log.method, "HEAD");
+        assert_eq!(log.path, "/blog");
+        assert_eq!(log.query_string.as_deref(), Some("p=1"));
+        assert_eq!(log.user_agent.as_deref(), Some("Example/2"));
+        assert_eq!(log.referrer.as_deref(), Some("https://example.net/"));
+        assert_eq!(log.status_code, 304);
+        assert_eq!(log.response_size_bytes, 123);
+        assert_eq!(log.timestamp.to_rfc3339(), "2026-04-05T10:15:30+00:00");
+    }
+
+    #[test]
+    fn json_needs_a_recognisable_timestamp() {
+        let hasher = IpHasher::new(b"test".to_vec(), false);
+        for line in [r#"{}"#, r#"{"ts":null}"#, r#"{"timestamp":"bad"}"#] {
+            assert!(parse_line(line, LogFormat::Json, "site", None, &hasher).is_none());
+        }
+        let line = r#"{"time":"bad","ts":0}"#;
+        let log = parse_line(line, LogFormat::Auto, "site", None, &hasher).unwrap();
+        assert_eq!(log.timestamp.timestamp(), 0);
     }
 }
